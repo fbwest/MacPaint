@@ -1,6 +1,6 @@
 import AppKit
 
-public enum PaintTool: String, CaseIterable {
+public enum MacPaintTool: String, CaseIterable {
     case select, lasso, move, pencil, brush, fill, text, eraser, eyedropper, magnifier, shape
     public var title: String {
         switch self {
@@ -30,7 +30,7 @@ public enum BrushStyle: String, CaseIterable {
     case round = "Круглая", calligraphy = "Каллиграфия", marker = "Маркер", airbrush = "Аэрограф"
     case oil = "Масляная", watercolor = "Акварель", crayon = "Восковой мелок", pixel = "Пиксельная", natural = "Щетина"
 }
-public enum PaintShape: String, CaseIterable {
+public enum MacPaintShape: String, CaseIterable {
     case line = "Линия", curve = "Кривая", rectangle = "Прямоугольник", rounded = "Скруглённый", ellipse = "Овал"
     case triangle = "Треугольник", rightTriangle = "Прямоугольный треугольник", diamond = "Ромб", pentagon = "Пятиугольник", hexagon = "Шестиугольник"
     case arrowRight = "Стрелка вправо", arrowLeft = "Стрелка влево", arrowUp = "Стрелка вверх", arrowDown = "Стрелка вниз"
@@ -160,7 +160,7 @@ public extension Raster {
             }
         }
     }
-    mutating func shape(_ shape: PaintShape, rect: CGRect, from: CGPoint, to: CGPoint, settings s: DrawingSettings, clip: CGRect? = nil, mask: CGPath? = nil, customPath: CGPath? = nil) {
+    mutating func shape(_ shape: MacPaintShape, rect: CGRect, from: CGPoint, to: CGPoint, settings s: DrawingSettings, clip: CGRect? = nil, mask: CGPath? = nil, customPath: CGPath? = nil) {
         withContext { c in
             if let clip { c.clip(to: clip) }; if let mask { c.addPath(mask); c.clip() }
             c.setAlpha(s.opacity); c.setLineWidth(s.size); c.setLineJoin(.round); c.setLineCap(.round)

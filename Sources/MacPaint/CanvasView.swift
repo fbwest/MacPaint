@@ -1,5 +1,5 @@
 import AppKit
-import PaintCore
+import MacPaintCore
 
 final class CanvasView: NSView {
     weak var editor: EditorController?
@@ -413,7 +413,7 @@ final class CanvasView: NSView {
             if c=="]" { editor.setBrushSize(min(300,editor.settings.size+1));return }
             if c=="x" { editor.swapColors();return }
             if c=="d" { editor.settings.color = .black;editor.settings.secondary = .white;editor.refreshColors();return }
-            if let tool=PaintTool.allCases.first(where:{$0.shortcut.lowercased()==c}) { editor.setTool(tool);return }
+            if let tool=MacPaintTool.allCases.first(where:{$0.shortcut.lowercased()==c}) { editor.setTool(tool);return }
         }
         super.keyDown(with:event)
     }

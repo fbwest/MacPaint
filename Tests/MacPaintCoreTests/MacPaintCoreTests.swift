@@ -1,5 +1,5 @@
 import AppKit
-import PaintCore
+import MacPaintCore
 
 var failures=0
 func XCTAssertTrue(_ condition:@autoclosure()->Bool,_ message:String="",file:StaticString=#filePath,line:UInt=#line){if !condition(){failures+=1;print("FAIL \(file):\(line) \(message)")}}
@@ -12,7 +12,7 @@ enum CheckError:Error{case missingValue}
 func XCTUnwrap<T>(_ value:T?)throws->T{guard let value else{throw CheckError.missingValue};return value}
 func XCTAssertThrowsError<T>(_ body:@autoclosure()throws->T,file:StaticString=#filePath,line:UInt=#line){do{_ = try body();XCTAssertTrue(false,"Expected rejection",file:file,line:line)}catch{}}
 
-final class PaintCoreTests {
+final class MacPaintCoreTests {
     func fixture()->Raster{
         var image=Raster(width:3,height:2)
         image.setPixel(x:0,y:0,Pixel(255,0,0));image.setPixel(x:2,y:0,Pixel(0,255,0))
@@ -108,7 +108,7 @@ final class PaintCoreTests {
         XCTAssertEqual(r.pixel(x:20,y:10),.clear)
     }
     func testAllShapesAndBrushStylesRenderWithoutInvalidAlpha(){
-        for shape in PaintShape.allCases{
+        for shape in MacPaintShape.allCases{
             var r=Raster(width:64,height:64);var s=DrawingSettings();s.size=2;s.fillShape=true;s.secondary = .red
             r.shape(shape,rect:CGRect(x:8,y:8,width:48,height:48),from:CGPoint(x:8,y:8),to:CGPoint(x:56,y:56),settings:s)
             XCTAssertTrue(stride(from:3,to:r.bytes.count,by:4).contains{r.bytes[$0]>0},shape.rawValue)
@@ -120,18 +120,18 @@ final class PaintCoreTests {
         }
     }
     func testLayerOpacityVisibilityAndOrder(){
-        var s=PaintState(width:2,height:2)
-        var top=PaintLayer(name:"Red",raster:Raster(width:2,height:2,fill:Pixel(255,0,0)));top.opacity=0.5;s.layers.append(top)
+        var s=MacPaintState(width:2,height:2)
+        var top=MacPaintLayer(name:"Red",raster:Raster(width:2,height:2,fill:Pixel(255,0,0)));top.opacity=0.5;s.layers.append(top)
         let p=s.composite().pixel(x:0,y:0);XCTAssertEqual(p.r,255);XCTAssertTrue((126...129).contains(p.g))
         s.layers[1].visible=false;XCTAssertEqual(s.composite().pixel(x:0,y:0),.white)
     }
     func testMergeDoesNotChangeVisualResult(){
-        let d=PaintDocument(state:PaintState(width:8,height:8));d.addLayer(raster:Raster(width:8,height:8,fill:Pixel(20,120,240,100)))
+        let d=MacPaintDocument(state:MacPaintState(width:8,height:8));d.addLayer(raster:Raster(width:8,height:8,fill:Pixel(20,120,240,100)))
         d.state.layers[0].opacity=0.7;d.state.layers[1].opacity=0.45
         let before=d.state.composite().bytes;d.mergeDown();XCTAssertEqual(d.state.layers.count,1);XCTAssertEqual(d.state.composite().bytes,before)
     }
     func testTransactionCancelAndUndoDirtyState(){
-        let d=PaintDocument(state:PaintState(width:3,height:3));XCTAssertFalse(d.isDirty)
+        let d=MacPaintDocument(state:MacPaintState(width:3,height:3));XCTAssertFalse(d.isDirty)
         d.begin("stroke");d.state.layers[0].raster.setPixel(x:0,y:0,Pixel(0,0,0));d.cancel()
         XCTAssertFalse(d.canUndo);XCTAssertEqual(d.state.composite().pixel(x:0,y:0),.white)
         d.perform("stroke"){$0.layers[0].raster.setPixel(x:0,y:0,Pixel(0,0,0))};XCTAssertTrue(d.isDirty)
@@ -139,17 +139,28 @@ final class PaintCoreTests {
         d.redo();XCTAssertTrue(d.isDirty);d.markSaved();XCTAssertFalse(d.isDirty)
         d.undo();XCTAssertTrue(d.isDirty);d.redo();XCTAssertFalse(d.isDirty)
     }
-    func testNewEditDiscardsRedo(){let d=PaintDocument(state:PaintState(width:2,height:2));d.addLayer();d.undo();XCTAssertTrue(d.canRedo);d.addLayer();XCTAssertFalse(d.canRedo)}
+    func testNewEditDiscardsRedo(){let d=MacPaintDocument(state:MacPaintState(width:2,height:2));d.addLayer();d.undo();XCTAssertTrue(d.canRedo);d.addLayer();XCTAssertFalse(d.canRedo)}
     func testProjectPreservesLayersAndTransparency()throws{
-        let d=PaintDocument(state:PaintState(width:7,height:9,transparent:true));d.addLayer();d.state.layers[1].name="Текст 🖌";d.state.layers[1].opacity=0.42;d.state.layers[0].visible=false
+        let d=MacPaintDocument(state:MacPaintState(width:7,height:9,transparent:true));d.addLayer();d.state.layers[1].name="Текст 🖌";d.state.layers[1].opacity=0.42;d.state.layers[0].visible=false
         d.state.layers[1].raster.setPixel(x:2,y:3,Pixel(20,100,250,128))
         let decoded=try ProjectCodec.decode(ProjectCodec.encode(d.state))
         XCTAssertEqual(decoded.layers.count,2);XCTAssertEqual(decoded.activeIndex,1);XCTAssertEqual(decoded.layers[1].name,"Текст 🖌")
         XCTAssertEqual(decoded.layers[1].raster.bytes,d.state.layers[1].raster.bytes);XCTAssertEqual(decoded.layers[0].visible,false)
         XCTAssertEqual(decoded.layers[1].opacity,0.42,accuracy:0.0001)
     }
+    func testProjectRenameKeepsLegacyFilesReadable()throws{
+        let original=MacPaintState(width:3,height:2,transparent:true)
+        let data=try ProjectCodec.encode(original)
+        var json=try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
+        XCTAssertEqual(json["format"] as? String,"MacPaint")
+        json["format"]="PaintMac"
+        let legacy=try ProjectCodec.decode(JSONSerialization.data(withJSONObject:json))
+        XCTAssertEqual(legacy.composite().bytes,original.composite().bytes)
+        XCTAssertTrue(ProjectCodec.supportedExtensions.contains("paintmac"))
+        XCTAssertEqual(ProjectCodec.fileExtension,"macpaint")
+    }
     func testMalformedProjectsAreRejected()throws{
-        let d=PaintState(width:2,height:2)
+        let d=MacPaintState(width:2,height:2)
         let data=try ProjectCodec.encode(d)
         var json=try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
         json["width"]=0;XCTAssertThrowsError(try ProjectCodec.decode(JSONSerialization.data(withJSONObject:json)))
@@ -163,7 +174,7 @@ final class PaintCoreTests {
     func testSizeValidation(){XCTAssertFalse(Raster.validSize(0,1));XCTAssertFalse(Raster.validSize(8193,1));XCTAssertFalse(Raster.validSize(8192,8192));XCTAssertTrue(Raster.validSize(4096,4096))}
 }
 
-let checks=PaintCoreTests()
+let checks=MacPaintCoreTests()
 let cases:[(String,()throws->Void)]=[
     ("CGImage orientation and alpha",checks.testCGImageRoundTripPreservesTopLeftAndAlpha),
     ("PNG file orientation",checks.testPNGAndFileImportPreserveOrientation),
@@ -184,6 +195,7 @@ let cases:[(String,()throws->Void)]=[
     ("Undo, redo, cancellation, dirty state",checks.testTransactionCancelAndUndoDirtyState),
     ("Edit discards redo",checks.testNewEditDiscardsRedo),
     ("Project layers and transparency round-trip",checks.testProjectPreservesLayersAndTransparency),
+    ("MacPaint branding and legacy file compatibility",checks.testProjectRenameKeepsLegacyFilesReadable),
     ("Malformed project rejection",checks.testMalformedProjectsAreRejected),
     ("Premultiplied color filters",checks.testColorFiltersKeepPremultipliedAlphaValid),
     ("Allocation limits",checks.testSizeValidation)

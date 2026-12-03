@@ -1,5 +1,5 @@
 import AppKit
-import PaintCore
+import MacPaintCore
 import UniformTypeIdentifiers
 import Vision
 import CoreImage
@@ -30,7 +30,14 @@ extension EditorController {
         let layers=item("Панель слоёв",#selector(toggleLayers(_:)));layers.state=sidebar.isHidden ? .off : .on
         m.items=[item("Увеличить",#selector(zoomInAction(_:)),"+"),item("Уменьшить",#selector(zoomOutAction(_:)),"-"),item("По размеру окна",#selector(fitAction(_:)),"0"),item("Реальный размер",#selector(actualSizeAction(_:)),"1"),.separator(),grid,rulers,layers,.separator(),item("Светлая тема",#selector(lightThemeAction(_:))),item("Тёмная тема",#selector(darkThemeAction(_:))),item("Как в системе",#selector(systemThemeAction(_:))),.separator(),item("Полный экран",#selector(fullScreenAction(_:)),"f",[.command,.control])];return m
     }
-    func popup(_ menu:NSMenu){menu.popUp(positioning:nil,at:CGPoint(x:100,y:(window?.contentView?.bounds.height ?? 800)-39),in:window?.contentView)}
+    func popup(_ menu:NSMenu){
+        if let anchor = UI.actionAnchor {
+            let y = anchor.isFlipped ? anchor.bounds.maxY + 4 : anchor.bounds.minY - 4
+            menu.popUp(positioning:nil, at:NSPoint(x:0,y:y), in:anchor)
+        } else {
+            menu.popUp(positioning:nil,at:CGPoint(x:16,y:(window?.contentView?.bounds.height ?? 800)-42),in:window?.contentView)
+        }
+    }
     func showFileMenu(){popup(fileMenu())}
     func showEditMenu(){popup(editMenu())}
     func showViewMenu(){popup(viewMenu())}
@@ -63,31 +70,33 @@ extension EditorController {
         a.addButton(withTitle:"Сохранить");a.addButton(withTitle:"Отмена");a.addButton(withTitle:"Не сохранять")
         switch a.runModal(){case .alertFirstButtonReturn:return saveDocument();case .alertThirdButtonReturn:return true;default:return false}
     }
-    func replaceDocument(_ state:PaintState,url:URL?=nil){
-        canvas.cancelSelection();recoveryWork?.cancel();paintDocument=PaintDocument(state:state);paintDocument.fileURL=url;connectDocument();canvas.invalidateImage();refreshAll();fitAction(nil)
+    func replaceDocument(_ state:MacPaintState,url:URL?=nil){
+        canvas.cancelSelection();recoveryWork?.cancel();paintDocument=MacPaintDocument(state:state);paintDocument.fileURL=url;connectDocument();canvas.invalidateImage();refreshAll();fitAction(nil)
     }
     @objc func newAction(_ sender:Any?){
         canvas.finishEditing();guard confirmDiscard() else{return}
         let a=NSAlert();a.messageText="Новое изображение";a.informativeText="Укажите размер холста в пикселях."
         let w=numberField("1152"),h=numberField("720")
         let transparent=NSButton(checkboxWithTitle:"Прозрачный фон",target:nil,action:nil)
-        let box=UI.column([UI.row([UI.label("Ширина",size:12),w,UI.label("Высота",size:12),h],spacing:10),transparent],spacing:12);box.frame=CGRect(x:0,y:0,width:350,height:68);a.accessoryView=box
+        let box=UI.column([UI.formRow("Ширина, px",w),UI.formRow("Высота, px",h),transparent],spacing:12)
+        a.accessoryView=PanelAccessoryView(content:box,minimumWidth:360)
         a.addButton(withTitle:"Создать");a.addButton(withTitle:"Отмена")
+        a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=w;a.window.displayIfNeeded()
         if a.runModal() == .alertFirstButtonReturn{
             guard Raster.validSize(w.integerValue,h.integerValue) else{error(RasterError.invalidSize);return}
-            replaceDocument(PaintState(width:w.integerValue,height:h.integerValue,transparent:transparent.state == .on));try? FileManager.default.removeItem(at:Self.recoveryURL)
+            replaceDocument(MacPaintState(width:w.integerValue,height:h.integerValue,transparent:transparent.state == .on));try? FileManager.default.removeItem(at:Self.recoveryURL)
         }
     }
     @objc func openAction(_ sender:Any?){
-        canvas.finishEditing();let panel=NSOpenPanel();panel.allowedContentTypes=[.image,UTType(filenameExtension:"paintmac") ?? .data];panel.allowsOtherFileTypes=true;panel.canChooseDirectories=false
+        canvas.finishEditing();let panel=NSOpenPanel();panel.allowedContentTypes=[.image,UTType(filenameExtension:"macpaint") ?? .data,UTType(filenameExtension:"paintmac") ?? .data];panel.allowsOtherFileTypes=true;panel.canChooseDirectories=false
         if panel.runModal() == .OK,let url=panel.url{openDocument(url)}
     }
     func openDocument(_ url:URL){
         canvas.finishEditing();guard confirmDiscard() else{return}
         do{
-            let state:PaintState
-            if url.pathExtension.lowercased()=="paintmac"{state=try ProjectCodec.decode(Data(contentsOf:url))}
-            else{let image=try Raster(contentsOf:url);var s=PaintState(width:image.width,height:image.height,transparent:true);s.layers[0]=PaintLayer(name:url.deletingPathExtension().lastPathComponent,raster:image);state=s}
+            let state:MacPaintState
+            if ProjectCodec.supportedExtensions.contains(url.pathExtension.lowercased()){state=try ProjectCodec.decode(Data(contentsOf:url))}
+            else{let image=try Raster(contentsOf:url);var s=MacPaintState(width:image.width,height:image.height,transparent:true);s.layers[0]=MacPaintLayer(name:url.deletingPathExtension().lastPathComponent,raster:image);state=s}
             replaceDocument(state,url:url);NSDocumentController.shared.noteNewRecentDocumentURL(url)
         }catch{self.error(error)}
     }
@@ -107,20 +116,28 @@ extension EditorController {
     @objc func saveAsAction(_ sender:Any?){_ = saveDocument(saveAs:true)}
     @discardableResult func saveDocument(saveAs:Bool=false)->Bool{
         canvas.finishEditing();var destination=paintDocument.fileURL
-        if saveAs || destination?.pathExtension.lowercased() != "paintmac"{
-            let panel=NSSavePanel();panel.title="Сохранить проект со слоями";panel.allowedContentTypes=[UTType(filenameExtension:"paintmac") ?? .data];panel.canCreateDirectories=true
-            panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Без имени")+".paintmac"
+        if saveAs || !ProjectCodec.supportedExtensions.contains(destination?.pathExtension.lowercased() ?? ""){
+            let panel=NSSavePanel();panel.title="Сохранить проект со слоями";panel.allowedContentTypes=[UTType(filenameExtension:"macpaint") ?? .data];panel.canCreateDirectories=true
+            panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Без имени")+".macpaint"
             guard panel.runModal() == .OK,let url=panel.url else{return false};destination=url
         }
         guard let url=destination else{return false}
         do{try ProjectCodec.encode(paintDocument.state).write(to:url,options:.atomic);paintDocument.markSaved(url:url);NSDocumentController.shared.noteNewRecentDocumentURL(url);updateStatus("Проект сохранён");return true}catch{self.error(error);return false}
     }
-    @objc func exportAction(_ sender:Any?){
-        canvas.finishEditing();let panel=NSSavePanel();panel.title="Экспорт изображения";panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Без имени")+".png"
+    func makeExportPanel() -> (panel:NSSavePanel, picker:NSPopUpButton, target:ExportFormatTarget) {
+        let panel=NSSavePanel();panel.title="Экспорт изображения";panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Без имени")+".png"
         let formats=["PNG — с прозрачностью","JPEG — белый фон","TIFF — с прозрачностью","BMP — белый фон","GIF","HEIC — белый фон"]
         let picker=NSPopUpButton(frame:CGRect(x:0,y:0,width:250,height:28));picker.addItems(withTitles:formats)
         let target=ExportFormatTarget(panel:panel);picker.target=target;picker.action=#selector(ExportFormatTarget.changed(_:));panel.allowedContentTypes=[.png]
-        let box=UI.row([UI.label("Формат",size:12),picker],spacing:10);box.frame=CGRect(x:0,y:0,width:340,height:32);panel.accessoryView=box
+        picker.translatesAutoresizingMaskIntoConstraints=false
+        picker.widthAnchor.constraint(equalToConstant:270).isActive=true
+        picker.setAccessibilityLabel("Формат изображения")
+        panel.accessoryView=PanelAccessoryView(content:UI.formRow("Формат",picker,labelWidth:64),minimumWidth:420)
+        return (panel,picker,target)
+    }
+    @objc func exportAction(_ sender:Any?){
+        canvas.finishEditing()
+        let (panel,picker,target)=makeExportPanel()
         if panel.runModal() == .OK,let url=panel.url{
             do{let type=ExportFormatTarget.extensions[picker.indexOfSelectedItem];try paintDocument.state.composite().encoded(type:type).write(to:url,options:.atomic);updateStatus("Экспортировано: \(url.lastPathComponent)")}
             catch{self.error(error)}
@@ -148,8 +165,11 @@ extension EditorController {
         let aspect=NSButton(checkboxWithTitle:"Сохранить пропорции (по ширине)",target:nil,action:nil);aspect.state = .on;aspect.isHidden = !scale
         let nearest=NSButton(checkboxWithTitle:"Чёткие пиксели без сглаживания",target:nil,action:nil);nearest.isHidden = !scale
         let unit=NSPopUpButton();unit.addItems(withTitles:["Пиксели","Проценты"]);unit.isHidden = !scale
-        let box=UI.column([UI.row([UI.label("Ширина"),w,UI.label("Высота"),h,unit],spacing:8),aspect,nearest],spacing:10);box.frame=CGRect(x:0,y:0,width:460,height:100);a.accessoryView=box
+        let box=UI.column([UI.formRow("Единицы",unit),UI.formRow("Ширина",w),UI.formRow("Высота",h),aspect,nearest],spacing:12)
+        if !scale { box.arrangedSubviews[0].isHidden=true }
+        a.accessoryView=PanelAccessoryView(content:box,minimumWidth:390)
         a.addButton(withTitle:"Применить");a.addButton(withTitle:"Отмена")
+        a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=w;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn else{return}
         var nw=w.integerValue,nh=h.integerValue
         if unit.indexOfSelectedItem==1{nw=Int((Double(sourceW)*Double(nw)/100).rounded());nh=Int((Double(sourceH)*Double(nh)/100).rounded())}
@@ -161,7 +181,8 @@ extension EditorController {
     @objc func skewAction(_ sender:Any?){
         canvas.commitFloating();let a=NSAlert();a.messageText="Наклон изображения";a.informativeText="Углы от −60° до 60°. Применяется к активному слою или выделению."
         let x=NSTextField(string:"0"),y=NSTextField(string:"0");x.widthAnchor.constraint(equalToConstant:70).isActive=true;y.widthAnchor.constraint(equalToConstant:70).isActive=true
-        let row=UI.row([UI.label("По горизонтали"),x,UI.label("По вертикали"),y]);row.frame=CGRect(x:0,y:0,width:400,height:32);a.accessoryView=row;a.addButton(withTitle:"Применить");a.addButton(withTitle:"Отмена")
+        let form=UI.column([UI.formRow("Горизонталь, °",x),UI.formRow("Вертикаль, °",y)],spacing:12);a.accessoryView=PanelAccessoryView(content:form);a.addButton(withTitle:"Применить");a.addButton(withTitle:"Отмена")
+        a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=x;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn else{return}
         let hx=tan(max(-60,min(60,x.doubleValue)) * .pi/180),hy=tan(max(-60,min(60,y.doubleValue)) * .pi/180)
         func skew(_ source:Raster)->Raster{
@@ -178,7 +199,8 @@ extension EditorController {
     }
     @objc func rotateAngleAction(_ sender:Any?){
         let a=NSAlert();a.messageText="Произвольный поворот";a.informativeText="Угол в градусах, по часовой стрелке. Активный слой будет расширен до границ результата."
-        let angle=NSTextField(string:"15");angle.frame=CGRect(x:0,y:0,width:180,height:26);a.accessoryView=angle;a.addButton(withTitle:"Повернуть");a.addButton(withTitle:"Отмена")
+        let angle=NSTextField(string:"15");angle.widthAnchor.constraint(equalToConstant:110).isActive=true;a.accessoryView=PanelAccessoryView(content:UI.formRow("Угол, °",angle));a.addButton(withTitle:"Повернуть");a.addButton(withTitle:"Отмена")
+        a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=angle;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn,angle.doubleValue.isFinite else{return}
         let degrees=angle.doubleValue.truncatingRemainder(dividingBy:360)
         let source=canvas.floating ?? (canvas.selection.flatMap{paintDocument.state.layers[paintDocument.state.activeIndex].raster.cropped(to:$0)} ?? paintDocument.state.layers[paintDocument.state.activeIndex].raster)
@@ -202,10 +224,11 @@ extension EditorController {
     @objc func duplicateLayerAction(_ sender:Any?){canvas.finishEditing();guard paintDocument.canAddLayer() else{showLayerLimit();return};paintDocument.duplicateLayer()}
     @objc func deleteLayerAction(_ sender:Any?){canvas.finishEditing();paintDocument.deleteLayer()}
     @objc func mergeLayerAction(_ sender:Any?){canvas.finishEditing();paintDocument.mergeDown()}
-    @objc func flattenAction(_ sender:Any?){canvas.finishEditing();paintDocument.perform("Объединить видимые"){s in let r=s.composite();s.layers=[PaintLayer(name:"Изображение",raster:r)];s.activeIndex=0}}
+    @objc func flattenAction(_ sender:Any?){canvas.finishEditing();paintDocument.perform("Объединить видимые"){s in let r=s.composite();s.layers=[MacPaintLayer(name:"Изображение",raster:r)];s.activeIndex=0}}
     @objc func renameLayerAction(_ sender:Any?){renameLayer(at:paintDocument.state.activeIndex)}
     func renameLayer(at index:Int){
-        canvas.finishEditing();let a=NSAlert();a.messageText="Имя слоя";let field=NSTextField(string:paintDocument.state.layers[index].name);field.frame=CGRect(x:0,y:0,width:280,height:26);a.accessoryView=field;a.addButton(withTitle:"Переименовать");a.addButton(withTitle:"Отмена")
+        canvas.finishEditing();let a=NSAlert();a.messageText="Имя слоя";let field=NSTextField(string:paintDocument.state.layers[index].name);field.widthAnchor.constraint(greaterThanOrEqualToConstant:260).isActive=true;a.accessoryView=PanelAccessoryView(content:field,minimumWidth:320);a.addButton(withTitle:"Переименовать");a.addButton(withTitle:"Отмена")
+        a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=field;a.window.displayIfNeeded()
         if a.runModal() == .alertFirstButtonReturn,!field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty{paintDocument.perform("Переименовать слой"){$0.layers[index].name=field.stringValue}}
     }
     func moveLayer(by delta:Int){canvas.finishEditing();let i=paintDocument.state.activeIndex,j=i+delta;guard paintDocument.state.layers.indices.contains(j) else{return};paintDocument.perform("Порядок слоёв"){$0.layers.swapAt(i,j);$0.activeIndex=j}}
@@ -235,13 +258,24 @@ extension EditorController {
     @objc func toggleGrid(_ sender:Any?){canvas.showGrid.toggle();canvas.needsDisplay=true}
     @objc func toggleRulers(_ sender:Any?){canvas.showRulers.toggle();canvas.needsDisplay=true}
     @objc func toggleLayers(_ sender:Any?){sidebar.isHidden.toggle();layerWidth.constant=sidebar.isHidden ? 0 : 216;layerToggle.state=sidebar.isHidden ? .off : .on;window?.contentView?.layoutSubtreeIfNeeded();canvas.layoutCanvas(in:scroll.contentSize)}
-    func setTheme(_ appearance:NSAppearance?){NSApp.appearance=appearance;window?.effectiveAppearance.performAsCurrentDrawingAppearance{refreshLayers()};window?.contentView?.needsDisplay=true;canvas.needsDisplay=true}
+    func setTheme(_ appearance:NSAppearance?){NSApp.appearance=appearance;window?.effectiveAppearance.performAsCurrentDrawingAppearance{refreshLayers()};window?.contentView?.needsDisplay=true;canvas.invalidateImage();window?.displayIfNeeded()}
     @objc func lightThemeAction(_ sender:Any?){setTheme(NSAppearance(named:.aqua))}
     @objc func darkThemeAction(_ sender:Any?){setTheme(NSAppearance(named:.darkAqua))}
     @objc func systemThemeAction(_ sender:Any?){setTheme(nil)}
     @objc func fullScreenAction(_ sender:Any?){window?.toggleFullScreen(sender)}
     @objc func helpAction(_ sender:Any?){
-        let a=NSAlert();a.messageText="Paint для Mac";a.informativeText="B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .paintmac со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются.";a.addButton(withTitle:"Понятно");a.runModal()
+        let a=NSAlert();a.messageText="MacPaint";a.informativeText="B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .macpaint со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются."
+        let helpText=a.informativeText
+        a.informativeText="Инструменты, работа с холстом и сочетания клавиш."
+        let text=NSTextView(frame:NSRect(x:0,y:0,width:400,height:750))
+        text.isEditable=false;text.isSelectable=true;text.drawsBackground=false
+        text.font = .systemFont(ofSize:13);text.textColor = .labelColor;text.string=helpText
+        text.textContainerInset=NSSize(width:8,height:8);text.isVerticallyResizable=true;text.isHorizontallyResizable=false
+        text.textContainer?.widthTracksTextView=true
+        let scroll=NSScrollView();scroll.hasVerticalScroller=true;scroll.autohidesScrollers=true;scroll.drawsBackground=false;scroll.documentView=text
+        scroll.widthAnchor.constraint(equalToConstant:400).isActive=true;scroll.heightAnchor.constraint(equalToConstant:350).isActive=true
+        a.accessoryView=PanelAccessoryView(content:scroll,minimumWidth:448)
+        a.addButton(withTitle:"Понятно");a.layout();a.window.title=a.messageText;a.runModal()
     }
 }
 

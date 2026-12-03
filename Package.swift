@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "PaintMac",
+    name: "MacPaint",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "PaintMac", targets: ["PaintMac"]),
-               .executable(name: "PaintCoreChecks", targets: ["PaintCoreChecks"])],
+    products: [.executable(name: "MacPaint", targets: ["MacPaint"]),
+               .executable(name: "MacPaintCoreChecks", targets: ["MacPaintCoreChecks"])],
     targets: [
-        .target(name: "PaintCore"),
-        .executableTarget(name: "PaintMac", dependencies: ["PaintCore"],
+        .target(name: "MacPaintCore"),
+        .executableTarget(name: "MacPaint", dependencies: ["MacPaintCore"],
                           linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Vision")]),
         // Runs with Command Line Tools alone; a full Xcode/XCTest installation isn't required.
-        .executableTarget(name: "PaintCoreChecks", dependencies: ["PaintCore"], path: "Tests/PaintCoreTests")
+        .executableTarget(name: "MacPaintCoreChecks", dependencies: ["MacPaintCore"], path: "Tests/MacPaintCoreTests")
     ]
 )

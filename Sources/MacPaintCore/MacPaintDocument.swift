@@ -1,6 +1,6 @@
 import AppKit
 
-public struct PaintLayer {
+public struct MacPaintLayer {
     public var id = UUID()
     public var name: String
     public var visible = true
@@ -9,14 +9,14 @@ public struct PaintLayer {
     public init(name: String, raster: Raster) { self.name = name; self.raster = raster }
 }
 
-public struct PaintState {
+public struct MacPaintState {
     public var width, height: Int
-    public var layers: [PaintLayer]
+    public var layers: [MacPaintLayer]
     public var activeIndex = 0
     public var revision = UUID()
     public init(width: Int = 1152, height: Int = 720, transparent: Bool = false) {
         self.width = width; self.height = height
-        layers = [PaintLayer(name: "Фон", raster: Raster(width: width, height: height, fill: transparent ? .clear : .white))]
+        layers = [MacPaintLayer(name: "Фон", raster: Raster(width: width, height: height, fill: transparent ? .clear : .white))]
     }
     public var rect: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
     public func composite() -> Raster {
@@ -51,31 +51,33 @@ private struct StoredLayer: Codable {
     var png: Data
 }
 private struct StoredProject: Codable {
-    var format = "PaintMac"
+    var format = "MacPaint"
     var version = 1
     var width, height, activeIndex: Int
     var layers: [StoredLayer]
 }
 
 public enum ProjectCodec {
-    public static func encode(_ state: PaintState) throws -> Data {
+    public static let fileExtension = "macpaint"
+    public static let supportedExtensions = ["macpaint", "paintmac"]
+    public static func encode(_ state: MacPaintState) throws -> Data {
         let stored = try StoredProject(width: state.width, height: state.height, activeIndex: state.activeIndex,
             layers: state.layers.map { try StoredLayer(id: $0.id, name: $0.name, visible: $0.visible,
                 opacity: Double($0.opacity), png: $0.raster.encoded(type: "png")) })
         return try JSONEncoder().encode(stored)
     }
-    public static func decode(_ data: Data) throws -> PaintState {
+    public static func decode(_ data: Data) throws -> MacPaintState {
         let stored = try JSONDecoder().decode(StoredProject.self, from: data)
-        guard stored.format == "PaintMac", stored.version == 1, Raster.validSize(stored.width, stored.height),
+        guard ["MacPaint", "PaintMac"].contains(stored.format), stored.version == 1, Raster.validSize(stored.width, stored.height),
               !stored.layers.isEmpty, stored.layers.count <= 64,
               stored.width * stored.height * stored.layers.count <= 64_000_000,
               stored.layers.indices.contains(stored.activeIndex) else { throw RasterError.invalidProject }
-        var state = PaintState(width: stored.width, height: stored.height, transparent: true)
+        var state = MacPaintState(width: stored.width, height: stored.height, transparent: true)
         state.layers = try stored.layers.map { saved in
             guard saved.opacity.isFinite, (0...1).contains(saved.opacity),
                   let rep = NSBitmapImageRep(data: saved.png), let image = rep.cgImage,
                   image.width == stored.width, image.height == stored.height else { throw RasterError.invalidProject }
-            var layer = PaintLayer(name: saved.name, raster: try Raster(cgImage: image))
+            var layer = MacPaintLayer(name: saved.name, raster: try Raster(cgImage: image))
             layer.id = saved.id; layer.opacity = saved.opacity; layer.visible = saved.visible
             return layer
         }
@@ -84,12 +86,12 @@ public enum ProjectCodec {
     }
 }
 
-public final class PaintDocument {
-    public var state: PaintState
+public final class MacPaintDocument {
+    public var state: MacPaintState
     public var fileURL: URL?
     public var onChange: (() -> Void)?
     private var savedRevision: UUID
-    private struct Entry { var state: PaintState; var name: String }
+    private struct Entry { var state: MacPaintState; var name: String }
     private var past: [Entry] = []
     private var future: [Entry] = []
     private var transaction: Entry?
@@ -98,7 +100,7 @@ public final class PaintDocument {
     public var undoName: String { past.last?.name ?? "" }
     public var redoName: String { future.last?.name ?? "" }
     public var isDirty: Bool { state.revision != savedRevision }
-    public init(state: PaintState = PaintState()) { self.state = state; savedRevision = state.revision }
+    public init(state: MacPaintState = MacPaintState()) { self.state = state; savedRevision = state.revision }
     public func begin(_ name: String) {
         guard transaction == nil else { return }
         transaction = Entry(state: state, name: name)
@@ -111,7 +113,7 @@ public final class PaintDocument {
     public func cancel() {
         if let transaction { state = transaction.state; self.transaction = nil; onChange?() }
     }
-    public func perform(_ name: String, _ edit: (inout PaintState) -> Void) {
+    public func perform(_ name: String, _ edit: (inout MacPaintState) -> Void) {
         begin(name); edit(&state); commit()
     }
     public func undo() {
@@ -135,7 +137,7 @@ public final class PaintDocument {
         perform("Новый слой") { s in
             var layerRaster = Raster(width: s.width, height: s.height)
             if let raster { layerRaster.draw(raster) }
-            s.layers.insert(PaintLayer(name: name ?? "Слой \(s.layers.count + 1)", raster: layerRaster), at: s.activeIndex + 1)
+            s.layers.insert(MacPaintLayer(name: name ?? "Слой \(s.layers.count + 1)", raster: layerRaster), at: s.activeIndex + 1)
             s.activeIndex += 1
         }
     }

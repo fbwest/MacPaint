@@ -1,43 +1,54 @@
 import AppKit
-import PaintCore
+import MacPaintCore
 
 final class AppDelegate:NSObject,NSApplicationDelegate {
     var editor:EditorController!
     var pendingURL:URL?
     func applicationDidFinishLaunching(_ notification:Notification){
+        // Load the bundled icon directly so Dock also updates after replacing an existing build.
+        if let url=Bundle.main.url(forResource:"AppIcon",withExtension:"icns"),let icon=NSImage(contentsOf:url) {
+            icon.isTemplate=false
+            NSApp.applicationIconImage=icon
+        }
         NSApp.setActivationPolicy(.regular);NSApp.appearance=NSAppearance(named:.aqua)
         editor=EditorController();buildMenus();editor.showWindow(nil);editor.fitAction(nil)
         NSApp.activate(ignoringOtherApps:true)
         if let url=pendingURL{editor.openDocument(url)}
-        else if CommandLine.arguments.contains("--demo") { editor.replaceDocument(DemoArtwork.make());editor.paintDocument.fileURL=Bundle.main.resourceURL?.appendingPathComponent("Alpine.paintmac");editor.refreshAll() }
+        else if CommandLine.arguments.contains("--demo") { editor.replaceDocument(DemoArtwork.make()) }
         else if FileManager.default.fileExists(atPath:EditorController.recoveryURL.path){
             let a=NSAlert();a.messageText="Восстановить несохранённый рисунок?";a.informativeText="После прошлого запуска осталась резервная копия проекта.";a.addButton(withTitle:"Восстановить");a.addButton(withTitle:"Пропустить")
             if a.runModal() == .alertFirstButtonReturn,let data=try? Data(contentsOf:EditorController.recoveryURL),let state=try? ProjectCodec.decode(data){editor.replaceDocument(state);editor.paintDocument.markRecovered();editor.refreshAll()}
             else{try? FileManager.default.removeItem(at:EditorController.recoveryURL)}
         }
-        if CommandLine.arguments.contains("--smoke") { runSmoke() }
+        if let index=CommandLine.arguments.firstIndex(of:"--visual-checks"),CommandLine.arguments.count>index+1 {
+            RunLoop.main.perform(inModes:[.default]) { [weak self] in
+                guard let self else{return}
+                do { try VisualVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil) }
+                catch { fputs("Visual verification failed: \(error)\n",stderr);exit(1) }
+            }
+        } else if CommandLine.arguments.contains("--smoke") { runSmoke() }
     }
     private func buildMenus(){
         let main=NSMenu()
-        let app=NSMenu(title:"Paint")
-        app.addItem(withTitle:"О Paint",action:#selector(about(_:)),keyEquivalent:"").target=self
-        app.addItem(.separator());app.addItem(withTitle:"Скрыть Paint",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        let app=NSMenu(title:"MacPaint")
+        app.addItem(withTitle:"О MacPaint",action:#selector(about(_:)),keyEquivalent:"").target=self
+        app.addItem(.separator());app.addItem(withTitle:"Скрыть MacPaint",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
         let others=NSMenuItem(title:"Скрыть остальные",action:#selector(NSApplication.hideOtherApplications(_:)),keyEquivalent:"h");others.keyEquivalentModifierMask=[.command,.option];app.addItem(others)
         app.addItem(withTitle:"Показать все",action:#selector(NSApplication.unhideAllApplications(_:)),keyEquivalent:"")
-        app.addItem(.separator());app.addItem(withTitle:"Завершить Paint",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        app.addItem(.separator());app.addItem(withTitle:"Завершить MacPaint",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let appRoot=NSMenuItem();appRoot.submenu=app;main.addItem(appRoot)
         for menu in [editor.fileMenu(),editor.editMenu(),editor.imageMenu(),editor.layersMenu(),editor.viewMenu()]{let item=NSMenuItem();item.title=menu.title;item.submenu=menu;main.addItem(item)}
         let help=NSMenu(title:"Справка");help.addItem(editor.item("Инструменты и сочетания клавиш",#selector(EditorController.helpAction(_:)),"?"));let helpItem=NSMenuItem();helpItem.title="Справка";helpItem.submenu=help;main.addItem(helpItem);NSApp.helpMenu=help
         NSApp.mainMenu=main
     }
-    @objc func about(_ sender:Any?){NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"Paint для Mac",.applicationVersion:"1.0",.version:"Apple Silicon · macOS 14+",.credits:NSAttributedString(string:"Независимый нативный редактор изображений.\nЗнакомые инструменты Paint на вашем Mac.\nНе является продуктом Microsoft.")])}
+    @objc func about(_ sender:Any?){NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"MacPaint",.applicationIcon:NSApp.applicationIconImage!,.applicationVersion:"1.1",.version:"Apple Silicon · macOS 14+",.credits:NSAttributedString(string:"Независимый нативный редактор изображений.\nЗнакомые инструменты Paint на вашем Mac.\nНе является продуктом Microsoft.")])}
     func application(_ sender:NSApplication,openFiles filenames:[String]){if let first=filenames.first{let url=URL(fileURLWithPath:first);if editor != nil{editor.openDocument(url)}else{pendingURL=url}};sender.reply(toOpenOrPrint:.success)}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{guard let editor else{return .terminateNow};editor.canvas.finishEditing();if editor.discardConfirmedForClose || editor.confirmDiscard(){editor.recoveryWork?.cancel();try? FileManager.default.removeItem(at:EditorController.recoveryURL);return .terminateNow};return .terminateCancel}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
     private func runSmoke(){
         DispatchQueue.main.asyncAfter(deadline:.now()+0.7){[weak self] in
             guard let self else{return}
-            let folder=URL(fileURLWithPath:CommandLine.arguments.last ?? "/tmp/paintmac-smoke",isDirectory:true)
+            let folder=URL(fileURLWithPath:CommandLine.arguments.last ?? "/tmp/macpaint-smoke",isDirectory:true)
             let clipboard=NSPasteboard.general
             let backup=clipboard.pasteboardItems?.map{item in item.types.compactMap{type in item.data(forType:type).map{(type,$0)}}} ?? []
             func restoreClipboard(){
@@ -51,8 +62,8 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
                 self.editor.window?.contentView?.layoutSubtreeIfNeeded();self.editor.canvas.displayIfNeeded()
                 guard let view=self.editor.window?.contentView,let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) else{throw RasterError.encodingFailed}
                 view.cacheDisplay(in:view.bounds,to:bitmap)
-                try bitmap.representation(using:.png,properties:[:])!.write(to:folder.appendingPathComponent("Paint-window.png"))
-                try ProjectCodec.encode(self.editor.paintDocument.state).write(to:folder.appendingPathComponent("Alpine.paintmac"))
+                try bitmap.representation(using:.png,properties:[:])!.write(to:folder.appendingPathComponent("MacPaint-window.png"))
+                try ProjectCodec.encode(self.editor.paintDocument.state).write(to:folder.appendingPathComponent("Alpine.macpaint"))
                 try self.editor.paintDocument.state.composite().encoded(type:"png").write(to:folder.appendingPathComponent("Alpine.png"))
                 // Exercise UI-connected commands, not just core functions.
                 self.editor.setTool(.pencil);self.editor.setBrushSize(12);self.editor.addLayerAction(nil)

@@ -1,17 +1,17 @@
 import AppKit
-import PaintCore
+import MacPaintCore
 
 enum DemoArtwork{
-    static func make()->PaintState{
+    static func make()->MacPaintState{
         let w=1152,h=720
-        var s=PaintState(width:w,height:h,transparent:true)
+        var s=MacPaintState(width:w,height:h,transparent:true)
         var sky=Raster(width:w,height:h,fill:Pixel(231,241,247))
         sky.withContext{c in
             let colors=[NSColor(srgbRed:0.65,green:0.82,blue:0.92,alpha:1).cgColor,NSColor(srgbRed:0.9,green:0.94,blue:0.93,alpha:1).cgColor]
             if let g=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,1]){c.drawLinearGradient(g,start:.zero,end:CGPoint(x:0,y:620),options:[])}
             c.setFillColor(NSColor(srgbRed:1,green:0.8,blue:0.34,alpha:1).cgColor);c.fillEllipse(in:CGRect(x:795,y:110,width:130,height:130))
         }
-        s.layers=[PaintLayer(name:"Небо и солнце",raster:sky)]
+        s.layers=[MacPaintLayer(name:"Небо и солнце",raster:sky)]
         var mountains=Raster(width:w,height:h)
         mountains.withContext{c in
             func poly(_ points:[CGPoint],_ color:NSColor){c.setFillColor(color.cgColor);c.beginPath();c.addLines(between:points);c.closePath();c.fillPath()}
@@ -22,7 +22,7 @@ enum DemoArtwork{
             poly([CGPoint(x:334,y:350),CGPoint(x:580,y:575),CGPoint(x:440,y:548)],NSColor(srgbRed:0.16,green:0.33,blue:0.38,alpha:1))
             poly([CGPoint(x:842,y:337),CGPoint(x:1152,y:579),CGPoint(x:920,y:525)],NSColor(srgbRed:0.15,green:0.31,blue:0.36,alpha:1))
         }
-        s.layers.append(PaintLayer(name:"Горные вершины",raster:mountains))
+        s.layers.append(MacPaintLayer(name:"Горные вершины",raster:mountains))
         var land=Raster(width:w,height:h)
         land.withContext{c in
             c.setFillColor(NSColor(srgbRed:0.13,green:0.3,blue:0.3,alpha:1).cgColor)
@@ -33,10 +33,10 @@ enum DemoArtwork{
                 c.move(to:CGPoint(x:x,y:y-height));c.addLine(to:CGPoint(x:x-24,y:y));c.addLine(to:CGPoint(x:x+24,y:y));c.closePath();c.fillPath()
             }
         }
-        s.layers.append(PaintLayer(name:"Лес на переднем плане",raster:land))
+        s.layers.append(MacPaintLayer(name:"Лес на переднем плане",raster:land))
         var lettering=Raster(width:w,height:h)
         lettering.text("Дальше — только горы.",rect:CGRect(x:64,y:55,width:850,height:58),font:NSFont.systemFont(ofSize:44,weight:.semibold),color:NSColor(srgbRed:0.08,green:0.22,blue:0.3,alpha:1))
-        lettering.text("Нарисовано в Paint для Mac",rect:CGRect(x:67,y:114,width:600,height:35),font:NSFont.systemFont(ofSize:20),color:NSColor(srgbRed:0.25,green:0.4,blue:0.47,alpha:1))
-        s.layers.append(PaintLayer(name:"Текст",raster:lettering));s.activeIndex=2;return s
+        lettering.text("Нарисовано в MacPaint",rect:CGRect(x:67,y:114,width:600,height:35),font:NSFont.systemFont(ofSize:20),color:NSColor(srgbRed:0.25,green:0.4,blue:0.47,alpha:1))
+        s.layers.append(MacPaintLayer(name:"Текст",raster:lettering));s.activeIndex=2;return s
     }
 }

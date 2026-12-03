@@ -1,7 +1,14 @@
 import AppKit
-import PaintCore
+import MacPaintCore
+
+enum AppRunMode {
+    static var isVerification: Bool {
+        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks")
+    }
+}
 
 enum UI {
+    static weak var actionAnchor: NSView?
     static let blue = NSColor(srgbRed:0.02,green:0.38,blue:0.82,alpha:1)
     static func label(_ text:String,size:CGFloat=11,color:NSColor = .secondaryLabelColor,weight:NSFont.Weight = .regular)->NSTextField {
         let l=NSTextField(labelWithString:text);l.font = .systemFont(ofSize:size,weight:weight);l.textColor=color;l.lineBreakMode = .byTruncatingTail;return l
@@ -19,8 +26,51 @@ enum UI {
         return box
     }
     static func spacer()->NSView { let v=NSView();v.setContentHuggingPriority(.init(1),for:.horizontal);return v }
+    static func formRow(_ title: String, _ control: NSView, labelWidth: CGFloat = 110) -> NSStackView {
+        let caption = label(title, size: 12, color: .labelColor)
+        caption.alignment = .right
+        caption.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true
+        caption.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return row([caption, control], spacing: 12)
+    }
     static func symbol(_ name:String,size:CGFloat=17)->NSImage? {
         NSImage(systemSymbolName:name,accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:size,weight:.regular))
+    }
+}
+
+/// AppKit owns the outer frame of a panel accessory. Only its content uses Auto Layout.
+/// Passing a frame-only NSStackView directly leaves its outer position unconstrained.
+final class PanelAccessoryView: NSView {
+    let content: NSView
+    init(content: NSView, minimumWidth: CGFloat = 360, horizontalInset: CGFloat = 24) {
+        self.content = content
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = true
+        autoresizingMask = [.width]
+        clipsToBounds = true
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontalInset),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontalInset),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
+        ])
+        let size = content.fittingSize
+        setFrameSize(NSSize(width: max(minimumWidth, ceil(size.width + horizontalInset * 2)),
+                            height: max(52, ceil(size.height + 24))))
+        layoutSubtreeIfNeeded()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+final class AppIconView:NSImageView {
+    override func draw(_ dirtyRect:NSRect) {
+        let context=NSGraphicsContext.current
+        let interpolation=context?.imageInterpolation
+        context?.imageInterpolation = .none
+        defer { if let interpolation { context?.imageInterpolation=interpolation } }
+        super.draw(dirtyRect)
     }
 }
 
@@ -35,17 +85,21 @@ final class SurfaceView:NSView {
 
 final class ActionButton:NSButton {
     var actionBlock:(()->Void)?
-    init(_ title:String="",symbol:String?=nil,tip:String?=nil,width:CGFloat?=nil,action:@escaping()->Void) {
+    init(_ title:String="",symbol:String?=nil,tip:String?=nil,width:CGFloat?=nil,height:CGFloat=30,action:@escaping()->Void) {
         super.init(frame:.zero);self.title=title;actionBlock=action
         bezelStyle = .recessed;isBordered=false;target=self;self.action=#selector(invoke)
         font = .systemFont(ofSize:12);imagePosition=title.isEmpty ? .imageOnly : .imageLeading
         if let symbol { image=UI.symbol(symbol) };toolTip=tip ?? title
         setAccessibilityLabel(tip ?? title)
-        heightAnchor.constraint(equalToConstant:30).isActive=true
+        heightAnchor.constraint(equalToConstant:height).isActive=true
         if let width{widthAnchor.constraint(equalToConstant:width).isActive=true}
     }
     required init?(coder:NSCoder){fatalError()}
-    @objc private func invoke(){actionBlock?()}
+    @objc private func invoke(){
+        UI.actionAnchor = self
+        defer { UI.actionAnchor = nil }
+        actionBlock?()
+    }
     override func draw(_ dirtyRect:NSRect) {
         if state == .on {
             UI.blue.withAlphaComponent(0.13).setFill();NSBezierPath(roundedRect:bounds.insetBy(dx:1,dy:1),xRadius:5,yRadius:5).fill()
@@ -78,9 +132,9 @@ final class Swatch:NSControl {
 
 final class ShapeButton:NSButton {
     override var isFlipped:Bool{true}
-    let shape:PaintShape
+    let shape:MacPaintShape
     var onPick:(()->Void)?
-    init(_ shape:PaintShape){self.shape=shape;super.init(frame:.zero);title="";isBordered=false;target=self;action=#selector(pick);toolTip=shape.rawValue;setAccessibilityLabel(shape.rawValue);widthAnchor.constraint(equalToConstant:25).isActive=true;heightAnchor.constraint(equalToConstant:25).isActive=true}
+    init(_ shape:MacPaintShape){self.shape=shape;super.init(frame:.zero);title="";isBordered=false;target=self;action=#selector(pick);toolTip=shape.rawValue;setAccessibilityLabel(shape.rawValue);widthAnchor.constraint(equalToConstant:25).isActive=true;heightAnchor.constraint(equalToConstant:25).isActive=true}
     required init?(coder:NSCoder){fatalError()}
     @objc private func pick(){onPick?()}
     override func draw(_ dirtyRect:NSRect){
