@@ -1,0 +1,23 @@
+PASS CGImage orientation and alpha
+PASS PNG file orientation
+PASS 6 image export formats
+PASS JPEG white matte
+PASS Compositing coordinates
+PASS Crop and transparent padding
+PASS Freeform selection mask
+PASS Rotation and flip
+PASS Arbitrary rotation
+PASS Fill boundary
+PASS Fill tolerance and large transparent area
+PASS Clipped fill and clear
+PASS Brush and eraser coordinates
+PASS 24 shapes and 9 brushes
+PASS Layer compositing
+PASS Merge preserves appearance
+PASS Undo, redo, cancellation, dirty state
+PASS Edit discards redo
+PASS Project layers and transparency round-trip
+PASS Malformed project rejection
+PASS Premultiplied color filters
+PASS Allocation limits
+22 checks, 0 failures
