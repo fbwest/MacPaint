@@ -88,7 +88,11 @@ enum VisualVerification {
         guard let cg=bitmap.cgImage else {throw RasterError.encodingFailed}
         // cacheDisplay omits the window compositor's background on native alerts.
         // Use the actual window background beneath its unchanged rendered contents.
-        var image=Raster(width:cg.width,height:cg.height,fill:Pixel(color:NSColor.windowBackgroundColor.withAlphaComponent(1)))
+        var background=Pixel.white
+        (NSApp.appearance ?? view.effectiveAppearance).performAsCurrentDrawingAppearance {
+            background=Pixel(color:NSColor.windowBackgroundColor.withAlphaComponent(1))
+        }
+        var image=Raster(width:cg.width,height:cg.height,fill:background)
         image.draw(try Raster(cgImage:cg))
         try image.encoded(type:"png").write(to:url,options:.atomic)
     }

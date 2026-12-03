@@ -1,6 +1,17 @@
 import AppKit
 import MacPaintCore
 
+// A child process proves the choice survives process termination, not just an in-memory cache.
+if CommandLine.arguments.count==4,CommandLine.arguments[1]=="--language-preference-probe" {
+    let defaults=UserDefaults(suiteName:CommandLine.arguments[2])!
+    let locale=Localization(defaults:defaults,preferredLanguages:{["ru-RU"]})
+    let action=CommandLine.arguments[3]
+    if action != "read" {locale.select(AppLanguage(rawValue:action))}
+    defaults.synchronize()
+    print("\(locale.selection?.rawValue ?? "system"):\(locale.language.rawValue)")
+    exit(0)
+}
+
 var failures=0
 func XCTAssertTrue(_ condition:@autoclosure()->Bool,_ message:String="",file:StaticString=#filePath,line:UInt=#line){if !condition(){failures+=1;print("FAIL \(file):\(line) \(message)")}}
 func XCTAssertFalse(_ condition:@autoclosure()->Bool,_ message:String="",file:StaticString=#filePath,line:UInt=#line){XCTAssertTrue(!condition(),message,file:file,line:line)}
@@ -172,6 +183,79 @@ final class MacPaintCoreTests {
         XCTAssertLessThanOrEqual(r.bytes[0],r.bytes[3]);XCTAssertLessThanOrEqual(r.bytes[1],r.bytes[3]);XCTAssertLessThanOrEqual(r.bytes[2],r.bytes[3]);XCTAssertEqual(r.bytes[3],100)
     }
     func testSizeValidation(){XCTAssertFalse(Raster.validSize(0,1));XCTAssertFalse(Raster.validSize(8193,1));XCTAssertFalse(Raster.validSize(8192,8192));XCTAssertTrue(Raster.validSize(4096,4096))}
+    func testPreferredLanguageMatchesRegionalIdentifiers(){
+        XCTAssertEqual(AppLanguage.preferred(in:["ru-RU"]),.russian)
+        XCTAssertEqual(AppLanguage.preferred(in:["ru_Cyrl_RU"]),.russian)
+        XCTAssertEqual(AppLanguage.preferred(in:["en-GB","ru"]),.english)
+        XCTAssertEqual(AppLanguage.preferred(in:["de-DE","ru-RU","en"]),.russian)
+        XCTAssertEqual(AppLanguage.preferred(in:["fr-FR"]),.english)
+        XCTAssertEqual(AppLanguage.preferred(in:[]),.english)
+    }
+    func testLanguagePreferencePersistsAndCanReturnToSystem(){
+        let suite="MacPaintLanguageChecks.\(UUID().uuidString)",defaults=UserDefaults(suiteName:suite)!
+        defer{defaults.removePersistentDomain(forName:suite)}
+        var system=["ru-RU"]
+        let locale=Localization(defaults:defaults,preferredLanguages:{system})
+        XCTAssertEqual(locale.language,.russian);XCTAssertTrue(locale.selection==nil)
+        XCTAssertTrue(defaults.object(forKey:Localization.preferenceKey)==nil)
+        locale.select(.english)
+        let reopened=Localization(defaults:UserDefaults(suiteName:suite)!,preferredLanguages:{["ru-RU"]})
+        XCTAssertEqual(reopened.language,.english);XCTAssertEqual(reopened.selection,.english)
+        locale.select(.russian);system=["en-US"]
+        XCTAssertEqual(locale.language,.russian)
+        locale.select(nil)
+        XCTAssertEqual(locale.language,.english);XCTAssertTrue(defaults.object(forKey:Localization.preferenceKey)==nil)
+        defaults.set("not-supported",forKey:Localization.preferenceKey)
+        XCTAssertEqual(locale.language,.english)
+    }
+    func testLanguageChoiceSurvivesProcessRestart()throws{
+        let suite="MacPaintLanguageProcessChecks.\(UUID().uuidString)"
+        defer{UserDefaults(suiteName:suite)?.removePersistentDomain(forName:suite)}
+        func launch(_ action:String)throws->String {
+            let process=Process(),output=Pipe()
+            process.executableURL=URL(fileURLWithPath:CommandLine.arguments[0])
+            process.arguments=["--language-preference-probe",suite,action];process.standardOutput=output
+            try process.run()
+            let data=output.fileHandleForReading.readDataToEndOfFile();process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus,0)
+            return String(decoding:data,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+        }
+        XCTAssertEqual(try launch("en"),"en:en")
+        XCTAssertEqual(try launch("read"),"en:en")
+        XCTAssertEqual(try launch("system"),"system:ru")
+        XCTAssertEqual(try launch("read"),"system:ru")
+    }
+    func testTranslationCatalogsAreCompleteAndFormatsMatch()throws{
+        let english=Localization.shared.catalog(for:.english),russian=Localization.shared.catalog(for:.russian)
+        XCTAssertTrue(english.count>=249);XCTAssertEqual(Set(english.keys),Set(russian.keys))
+        let format=try NSRegularExpression(pattern:"%[0-9.]*[@dX]")
+        func placeholders(_ text:String)->[String]{
+            let ns=text as NSString
+            return format.matches(in:text,range:NSRange(location:0,length:ns.length)).map{ns.substring(with:$0.range)}
+        }
+        for (key,value) in english {
+            XCTAssertEqual(russian[key],key);XCTAssertEqual(placeholders(value),placeholders(key),key)
+            XCTAssertTrue(value.range(of:"[А-Яа-яЁё]",options:.regularExpression)==nil,key)
+        }
+    }
+    func testLanguageChangePreservesUserContentAndLocalizesNewLayers()throws{
+        let suite="MacPaintContentLanguageChecks.\(UUID().uuidString)",defaults=UserDefaults(suiteName:suite)!
+        let previous=Localization.shared
+        defer{Localization.shared=previous;defaults.removePersistentDomain(forName:suite)}
+        Localization.shared=Localization(defaults:defaults,preferredLanguages:{["ru-RU"]})
+        let document=MacPaintDocument(state:MacPaintState(width:3,height:2))
+        XCTAssertEqual(document.state.layers[0].name,"Фон")
+        document.addLayer();document.state.layers[1].name="Текст пользователя / User text"
+        let image=document.state.composite().bytes,revision=document.state.revision
+        Localization.shared.select(.english)
+        XCTAssertEqual(document.state.layers[1].name,"Текст пользователя / User text")
+        XCTAssertEqual(document.state.composite().bytes,image);XCTAssertEqual(document.state.revision,revision)
+        XCTAssertEqual(L(document.undoName),"New Layer")
+        XCTAssertEqual(RasterError.unreadableImage.errorDescription,"Could not read the image.")
+        document.addLayer();XCTAssertEqual(document.state.layers[2].name,"Layer 3")
+        let loaded=try ProjectCodec.decode(ProjectCodec.encode(document.state))
+        XCTAssertEqual(loaded.layers.map(\.name),document.state.layers.map(\.name))
+    }
 }
 
 let checks=MacPaintCoreTests()
@@ -198,7 +282,12 @@ let cases:[(String,()throws->Void)]=[
     ("MacPaint branding and legacy file compatibility",checks.testProjectRenameKeepsLegacyFilesReadable),
     ("Malformed project rejection",checks.testMalformedProjectsAreRejected),
     ("Premultiplied color filters",checks.testColorFiltersKeepPremultipliedAlphaValid),
-    ("Allocation limits",checks.testSizeValidation)
+    ("Allocation limits",checks.testSizeValidation),
+    ("Preferred system language and regional identifiers",checks.testPreferredLanguageMatchesRegionalIdentifiers),
+    ("Manual language persistence and system reset",checks.testLanguagePreferencePersistsAndCanReturnToSystem),
+    ("Language choice survives separate process restarts",checks.testLanguageChoiceSurvivesProcessRestart),
+    ("Complete translation catalogs and format placeholders",checks.testTranslationCatalogsAreCompleteAndFormatsMatch),
+    ("Language switching preserves content and localizes new layers",checks.testLanguageChangePreservesUserContentAndLocalizesNewLayers)
 ]
 for (name,run) in cases{
     let before=failures

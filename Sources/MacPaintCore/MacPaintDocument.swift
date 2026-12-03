@@ -16,7 +16,7 @@ public struct MacPaintState {
     public var revision = UUID()
     public init(width: Int = 1152, height: Int = 720, transparent: Bool = false) {
         self.width = width; self.height = height
-        layers = [MacPaintLayer(name: "Фон", raster: Raster(width: width, height: height, fill: transparent ? .clear : .white))]
+        layers = [MacPaintLayer(name: L("Фон"), raster: Raster(width: width, height: height, fill: transparent ? .clear : .white))]
     }
     public var rect: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
     public func composite() -> Raster {
@@ -137,14 +137,14 @@ public final class MacPaintDocument {
         perform("Новый слой") { s in
             var layerRaster = Raster(width: s.width, height: s.height)
             if let raster { layerRaster.draw(raster) }
-            s.layers.insert(MacPaintLayer(name: name ?? "Слой \(s.layers.count + 1)", raster: layerRaster), at: s.activeIndex + 1)
+            s.layers.insert(MacPaintLayer(name: name ?? L("Слой %d",s.layers.count + 1), raster: layerRaster), at: s.activeIndex + 1)
             s.activeIndex += 1
         }
     }
     public func duplicateLayer() {
         guard canAddLayer() else { return }
         perform("Дублировать слой") { s in
-            var layer = s.layers[s.activeIndex]; layer.id = UUID(); layer.name += " — копия"
+            var layer = s.layers[s.activeIndex]; layer.id = UUID(); layer.name += L(" — копия")
             s.layers.insert(layer, at: s.activeIndex+1); s.activeIndex += 1
         }
     }

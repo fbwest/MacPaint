@@ -1,42 +1,15 @@
 Building for debugging...
 [Planning deferred tasks]
-[15 / 30]
-[16 / 31] MacPaintCore
-[26 / 136]
-[30 / 136]
-[38 / 136]
-[40 / 136]
-[41 / 136]
-[47 / 136]
-[49 / 136]
-[52 / 136]
-[57 / 136]
-[60 / 136]
-[62 / 136]
-[63 / 136]
-[74 / 136]
-[77 / 136]
-[79 / 136]
-[86 / 136]
-[87 / 136]
-[93 / 136]
-[94 / 136]
-[97 / 136]
-[99 / 136]
-[107 / 136]
-[108 / 136]
-[112 / 136]
-[116 / 136]
-[117 / 136]
-[121 / 136] MacPaintCore
-[130 / 137] MacPaintCoreChecks-product
-[132 / 139] MacPaintCoreChecks-product
-[133 / 139] MacPaintCore
+[6 / 16] MacPaintCore
+[12 / 22] MacPaintCore
+[16 / 21] MacPaintCore
+[18 / 23] MacPaintCore
 /Users/dimitri/Coding/_MyApps/MacPaint/Package.swift: MacPaintCore: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[21 / 23] MacPaintCoreChecks-product
+[23 / 25] MacPaintCoreChecks-product
 /Users/dimitri/Coding/_MyApps/MacPaint/Package.swift: MacPaintCoreChecks-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/usr/lib' not found
 /Users/dimitri/Coding/_MyApps/MacPaint/Package.swift: MacPaintCoreChecks-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
-[137 / 139] MacPaintCoreChecks-product
-Build complete! (25,97 sec)
+Build complete! (2,01 sec)
 PASS CGImage orientation and alpha
 PASS PNG file orientation
 PASS 6 image export formats
@@ -60,4 +33,9 @@ PASS MacPaint branding and legacy file compatibility
 PASS Malformed project rejection
 PASS Premultiplied color filters
 PASS Allocation limits
-23 checks, 0 failures
+PASS Preferred system language and regional identifiers
+PASS Manual language persistence and system reset
+PASS Language choice survives separate process restarts
+PASS Complete translation catalogs and format placeholders
+PASS Language switching preserves content and localizes new layers
+28 checks, 0 failures

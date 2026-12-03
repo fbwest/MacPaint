@@ -3,11 +3,12 @@ import PackageDescription
 
 let package = Package(
     name: "MacPaint",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     products: [.executable(name: "MacPaint", targets: ["MacPaint"]),
                .executable(name: "MacPaintCoreChecks", targets: ["MacPaintCoreChecks"])],
     targets: [
-        .target(name: "MacPaintCore"),
+        .target(name: "MacPaintCore", resources: [.process("Resources")]),
         .executableTarget(name: "MacPaint", dependencies: ["MacPaintCore"],
                           linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Vision")]),
         // Runs with Command Line Tools alone; a full Xcode/XCTest installation isn't required.

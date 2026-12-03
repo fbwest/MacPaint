@@ -2,7 +2,8 @@ import AppKit
 
 public enum MacPaintTool: String, CaseIterable {
     case select, lasso, move, pencil, brush, fill, text, eraser, eyedropper, magnifier, shape
-    public var title: String {
+    public var title:String {L(titleKey)}
+    public var titleKey: String {
         switch self {
         case .select: return "Прямоугольное выделение"; case .lasso: return "Произвольное выделение"
         case .move: return "Перемещение"; case .pencil: return "Карандаш"; case .brush: return "Кисть"
@@ -29,6 +30,7 @@ public enum MacPaintTool: String, CaseIterable {
 public enum BrushStyle: String, CaseIterable {
     case round = "Круглая", calligraphy = "Каллиграфия", marker = "Маркер", airbrush = "Аэрограф"
     case oil = "Масляная", watercolor = "Акварель", crayon = "Восковой мелок", pixel = "Пиксельная", natural = "Щетина"
+    public var title:String {L(rawValue)}
 }
 public enum MacPaintShape: String, CaseIterable {
     case line = "Линия", curve = "Кривая", rectangle = "Прямоугольник", rounded = "Скруглённый", ellipse = "Овал"
@@ -36,6 +38,7 @@ public enum MacPaintShape: String, CaseIterable {
     case arrowRight = "Стрелка вправо", arrowLeft = "Стрелка влево", arrowUp = "Стрелка вверх", arrowDown = "Стрелка вниз"
     case star4 = "Звезда 4", star5 = "Звезда 5", star6 = "Звезда 6", heart = "Сердце", lightning = "Молния"
     case speech = "Выноска", cloud = "Облако", plus = "Крест", polygon = "Многоугольник", arc = "Дуга"
+    public var title:String {L(rawValue)}
     public func path(in r: CGRect, from start: CGPoint? = nil, to end: CGPoint? = nil) -> CGPath {
         let p = CGMutablePath(), x = r.minX, y = r.minY, w = r.width, h = r.height
         func polygon(_ points: [(CGFloat, CGFloat)], close: Bool = true) {

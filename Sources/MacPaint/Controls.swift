@@ -3,7 +3,7 @@ import MacPaintCore
 
 enum AppRunMode {
     static var isVerification: Bool {
-        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks")
+        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks") || CommandLine.arguments.contains("--localization-checks")
     }
 }
 
@@ -110,12 +110,12 @@ final class ActionButton:NSButton {
 
 final class Swatch:NSControl {
     var color:NSColor {
-        didSet { let p=Pixel(color:color);setAccessibilityLabel(String(format:"Цвет #%02X%02X%02X",p.r,p.g,p.b));needsDisplay=true }
+        didSet { let p=Pixel(color:color);setAccessibilityLabel(String(format:L("Цвет #%02X%02X%02X"),p.r,p.g,p.b));needsDisplay=true }
     }
     var primary=false
     var secondary=false
     var onPick:((Bool)->Void)?
-    init(color:NSColor,size:CGFloat=22){self.color=color;super.init(frame:.zero);widthAnchor.constraint(equalToConstant:size).isActive=true;heightAnchor.constraint(equalToConstant:size).isActive=true;setAccessibilityElement(true);setAccessibilityRole(.button);let p=Pixel(color:color);setAccessibilityLabel(String(format:"Цвет #%02X%02X%02X",p.r,p.g,p.b))}
+    init(color:NSColor,size:CGFloat=22){self.color=color;super.init(frame:.zero);widthAnchor.constraint(equalToConstant:size).isActive=true;heightAnchor.constraint(equalToConstant:size).isActive=true;setAccessibilityElement(true);setAccessibilityRole(.button);let p=Pixel(color:color);setAccessibilityLabel(String(format:L("Цвет #%02X%02X%02X"),p.r,p.g,p.b))}
     required init?(coder:NSCoder){fatalError()}
     override func draw(_ dirtyRect:NSRect) {
         let outer=bounds.insetBy(dx:1.5,dy:1.5)
@@ -134,7 +134,7 @@ final class ShapeButton:NSButton {
     override var isFlipped:Bool{true}
     let shape:MacPaintShape
     var onPick:(()->Void)?
-    init(_ shape:MacPaintShape){self.shape=shape;super.init(frame:.zero);title="";isBordered=false;target=self;action=#selector(pick);toolTip=shape.rawValue;setAccessibilityLabel(shape.rawValue);widthAnchor.constraint(equalToConstant:25).isActive=true;heightAnchor.constraint(equalToConstant:25).isActive=true}
+    init(_ shape:MacPaintShape){self.shape=shape;super.init(frame:.zero);title="";isBordered=false;target=self;action=#selector(pick);toolTip=shape.title;setAccessibilityLabel(shape.title);widthAnchor.constraint(equalToConstant:25).isActive=true;heightAnchor.constraint(equalToConstant:25).isActive=true}
     required init?(coder:NSCoder){fatalError()}
     @objc private func pick(){onPick?()}
     override func draw(_ dirtyRect:NSRect){

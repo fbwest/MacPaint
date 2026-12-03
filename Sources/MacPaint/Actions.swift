@@ -9,26 +9,42 @@ extension EditorController {
         let item=NSMenuItem(title:title,action:action,keyEquivalent:key);item.target=self;item.keyEquivalentModifierMask=modifiers;return item
     }
     func fileMenu()->NSMenu{
-        let m=NSMenu(title:"Файл")
-        m.items=[item("Создать…",#selector(newAction(_:)),"n"),item("Открыть…",#selector(openAction(_:)),"o"),item("Добавить изображение слоем…",#selector(importAction(_:)),"o",[.command,.shift]),.separator(),item("Сохранить проект",#selector(saveAction(_:)),"s"),item("Сохранить проект как…",#selector(saveAsAction(_:)),"s",[.command,.shift]),item("Экспорт изображения…",#selector(exportAction(_:)),"e",[.command,.shift]),.separator(),item("Печать…",#selector(printAction(_:)),"p")];return m
+        let m=NSMenu(title:L("Файл"))
+        m.items=[item(L("Создать…"),#selector(newAction(_:)),"n"),item(L("Открыть…"),#selector(openAction(_:)),"o"),item(L("Добавить изображение слоем…"),#selector(importAction(_:)),"o",[.command,.shift]),.separator(),item(L("Сохранить проект"),#selector(saveAction(_:)),"s"),item(L("Сохранить проект как…"),#selector(saveAsAction(_:)),"s",[.command,.shift]),item(L("Экспорт изображения…"),#selector(exportAction(_:)),"e",[.command,.shift]),.separator(),item(L("Печать…"),#selector(printAction(_:)),"p")];return m
     }
     func editMenu()->NSMenu{
-        let m=NSMenu(title:"Правка")
-        m.items=[item("Отменить",#selector(undoAction(_:)),"z"),item("Повторить",#selector(redoAction(_:)),"z",[.command,.shift]),.separator(),item("Вырезать",#selector(cutAction(_:)),"x"),item("Копировать",#selector(copyAction(_:)),"c"),item("Копировать все слои",#selector(copyMergedAction(_:)),"c",[.command,.shift]),item("Вставить",#selector(pasteAction(_:)),"v"),item("Удалить",#selector(deleteAction(_:))),.separator(),item("Выделить всё",#selector(selectAllAction(_:)),"a"),item("Снять выделение",#selector(deselectAction(_:)),"d"),.separator(),item("Поменять цвета местами",#selector(swapColorsAction(_:)))];return m
+        let m=NSMenu(title:L("Правка"))
+        m.items=[item(L("Отменить"),#selector(undoAction(_:)),"z"),item(L("Повторить"),#selector(redoAction(_:)),"z",[.command,.shift]),.separator(),item(L("Вырезать"),#selector(cutAction(_:)),"x"),item(L("Копировать"),#selector(copyAction(_:)),"c"),item(L("Копировать все слои"),#selector(copyMergedAction(_:)),"c",[.command,.shift]),item(L("Вставить"),#selector(pasteAction(_:)),"v"),item(L("Удалить"),#selector(deleteAction(_:))),.separator(),item(L("Выделить всё"),#selector(selectAllAction(_:)),"a"),item(L("Снять выделение"),#selector(deselectAction(_:)),"d"),.separator(),item(L("Поменять цвета местами"),#selector(swapColorsAction(_:)))];return m
     }
     func imageMenu()->NSMenu{
-        let m=NSMenu(title:"Изображение")
-        m.items=[item("Обрезать по выделению",#selector(cropAction(_:)),"x",[.command,.shift]),item("Изменить размер…",#selector(resizeAction(_:)),"r"),item("Размер холста…",#selector(canvasSizeAction(_:)),"r",[.command,.shift]),item("Наклонить…",#selector(skewAction(_:))),.separator(),item("Повернуть вправо на 90°",#selector(rotateRightAction(_:))),item("Повернуть влево на 90°",#selector(rotateLeftAction(_:))),item("Повернуть на 180°",#selector(rotate180Action(_:))),item("Повернуть на угол…",#selector(rotateAngleAction(_:))),item("Отразить по горизонтали",#selector(flipHorizontalAction(_:))),item("Отразить по вертикали",#selector(flipVerticalAction(_:))),.separator(),item("Удалить фон",#selector(removeBackgroundAction(_:))),item("Инвертировать цвета",#selector(invertAction(_:)),"i",[.command,.shift]),item("Оттенки серого",#selector(grayscaleAction(_:)))];return m
+        let m=NSMenu(title:L("Изображение"))
+        m.items=[item(L("Обрезать по выделению"),#selector(cropAction(_:)),"x",[.command,.shift]),item(L("Изменить размер…"),#selector(resizeAction(_:)),"r"),item(L("Размер холста…"),#selector(canvasSizeAction(_:)),"r",[.command,.shift]),item(L("Наклонить…"),#selector(skewAction(_:))),.separator(),item(L("Повернуть вправо на 90°"),#selector(rotateRightAction(_:))),item(L("Повернуть влево на 90°"),#selector(rotateLeftAction(_:))),item(L("Повернуть на 180°"),#selector(rotate180Action(_:))),item(L("Повернуть на угол…"),#selector(rotateAngleAction(_:))),item(L("Отразить по горизонтали"),#selector(flipHorizontalAction(_:))),item(L("Отразить по вертикали"),#selector(flipVerticalAction(_:))),.separator(),item(L("Удалить фон"),#selector(removeBackgroundAction(_:))),item(L("Инвертировать цвета"),#selector(invertAction(_:)),"i",[.command,.shift]),item(L("Оттенки серого"),#selector(grayscaleAction(_:)))];return m
     }
     func layersMenu()->NSMenu{
-        let m=NSMenu(title:"Слои");m.items=[item("Новый слой",#selector(addLayerAction(_:)),"n",[.command,.shift]),item("Дублировать слой",#selector(duplicateLayerAction(_:))),item("Объединить с нижним",#selector(mergeLayerAction(_:)),"e"),item("Объединить видимые",#selector(flattenAction(_:))),item("Переименовать слой…",#selector(renameLayerAction(_:))),item("Удалить слой",#selector(deleteLayerAction(_:)))];return m
+        let m=NSMenu(title:L("Слои"));m.items=[item(L("Новый слой"),#selector(addLayerAction(_:)),"n",[.command,.shift]),item(L("Дублировать слой"),#selector(duplicateLayerAction(_:))),item(L("Объединить с нижним"),#selector(mergeLayerAction(_:)),"e"),item(L("Объединить видимые"),#selector(flattenAction(_:))),item(L("Переименовать слой…"),#selector(renameLayerAction(_:))),item(L("Удалить слой"),#selector(deleteLayerAction(_:)))];return m
     }
     func viewMenu()->NSMenu{
-        let m=NSMenu(title:"Вид")
-        let grid=item("Сетка пикселей (от 400%)",#selector(toggleGrid(_:)),"g",[.command,.shift]);grid.state=canvas.showGrid ? .on : .off
-        let rulers=item("Линейки",#selector(toggleRulers(_:)));rulers.state=canvas.showRulers ? .on : .off
-        let layers=item("Панель слоёв",#selector(toggleLayers(_:)));layers.state=sidebar.isHidden ? .off : .on
-        m.items=[item("Увеличить",#selector(zoomInAction(_:)),"+"),item("Уменьшить",#selector(zoomOutAction(_:)),"-"),item("По размеру окна",#selector(fitAction(_:)),"0"),item("Реальный размер",#selector(actualSizeAction(_:)),"1"),.separator(),grid,rulers,layers,.separator(),item("Светлая тема",#selector(lightThemeAction(_:))),item("Тёмная тема",#selector(darkThemeAction(_:))),item("Как в системе",#selector(systemThemeAction(_:))),.separator(),item("Полный экран",#selector(fullScreenAction(_:)),"f",[.command,.control])];return m
+        let m=NSMenu(title:L("Вид"))
+        let grid=item(L("Сетка пикселей (от 400%)"),#selector(toggleGrid(_:)),"g",[.command,.shift]);grid.state=canvas.showGrid ? .on : .off
+        let rulers=item(L("Линейки"),#selector(toggleRulers(_:)));rulers.state=canvas.showRulers ? .on : .off
+        let layers=item(L("Панель слоёв"),#selector(toggleLayers(_:)));layers.state=sidebar.isHidden ? .off : .on
+        let language=NSMenuItem(title:L("Язык"),action:nil,keyEquivalent:"");language.submenu=languageMenu()
+        m.items=[item(L("Увеличить"),#selector(zoomInAction(_:)),"+"),item(L("Уменьшить"),#selector(zoomOutAction(_:)),"-"),item(L("По размеру окна"),#selector(fitAction(_:)),"0"),item(L("Реальный размер"),#selector(actualSizeAction(_:)),"1"),.separator(),grid,rulers,layers,.separator(),language,.separator(),item(L("Светлая тема"),#selector(lightThemeAction(_:))),item(L("Тёмная тема"),#selector(darkThemeAction(_:))),item(L("Как в системе"),#selector(systemThemeAction(_:))),.separator(),item(L("Полный экран"),#selector(fullScreenAction(_:)),"f",[.command,.control])];return m
+    }
+    func languageMenu()->NSMenu {
+        let menu=NSMenu(title:L("Язык"))
+        let system=item(L("Как в системе"),#selector(languageChanged(_:)));system.representedObject="system";system.state=Localization.shared.selection == nil ? .on : .off
+        menu.addItem(system);menu.addItem(.separator())
+        for language in AppLanguage.allCases {
+            let option=item(language.nativeName,#selector(languageChanged(_:)))
+            option.representedObject=language.rawValue;option.state=Localization.shared.selection == language ? .on : .off
+            menu.addItem(option)
+        }
+        return menu
+    }
+    @objc func languageChanged(_ sender:NSMenuItem){
+        let choice=(sender.representedObject as? String).flatMap(AppLanguage.init(rawValue:))
+        Localization.shared.select(choice)
     }
     func popup(_ menu:NSMenu){
         if let anchor = UI.actionAnchor {
@@ -43,8 +59,8 @@ extension EditorController {
     func showViewMenu(){popup(viewMenu())}
     func showRotateMenu(){popup(imageMenu())}
     func showSelectionMenu(){
-        let m=NSMenu();m.items=[item("Прямоугольное выделение",#selector(rectSelectionAction(_:))),item("Произвольное выделение",#selector(lassoAction(_:))),item("Перемещение",#selector(moveToolAction(_:))),.separator(),item("Выделить всё",#selector(selectAllAction(_:))),item("Снять выделение",#selector(deselectAction(_:))),.separator()]
-        let t=item("Прозрачное выделение (цвет 2)",#selector(toggleTransparentSelection(_:)));t.state=transparentSelection ? .on : .off;m.addItem(t);popup(m)
+        let m=NSMenu();m.items=[item(L("Прямоугольное выделение"),#selector(rectSelectionAction(_:))),item(L("Произвольное выделение"),#selector(lassoAction(_:))),item(L("Перемещение"),#selector(moveToolAction(_:))),.separator(),item(L("Выделить всё"),#selector(selectAllAction(_:))),item(L("Снять выделение"),#selector(deselectAction(_:))),.separator()]
+        let t=item(L("Прозрачное выделение (цвет 2)"),#selector(toggleTransparentSelection(_:)));t.state=transparentSelection ? .on : .off;m.addItem(t);popup(m)
     }
     @objc func rectSelectionAction(_ sender:Any?){setTool(.select)}
     @objc func lassoAction(_ sender:Any?){setTool(.lasso)}
@@ -58,7 +74,7 @@ extension EditorController {
     @objc func cutAction(_ sender:Any?){if let text=window?.firstResponder as? NSTextView{text.cut(sender)}else{canvas.cutSelection()}}
     @objc func pasteAction(_ sender:Any?){
         if let text=window?.firstResponder as? NSTextView{text.pasteAsPlainText(sender);return}
-        guard let image=NSImage(pasteboard:NSPasteboard.general),let cg=image.cgImage(forProposedRect:nil,context:nil,hints:nil) else{updateStatus("В буфере обмена нет изображения");return}
+        guard let image=NSImage(pasteboard:NSPasteboard.general),let cg=image.cgImage(forProposedRect:nil,context:nil,hints:nil) else{updateStatus(L("В буфере обмена нет изображения"));return}
         do{let raster=try Raster(cgImage:cg);expandForImport(raster);canvas.paste(raster)}catch{self.error(error)}
     }
     @objc func deleteAction(_ sender:Any?){canvas.deleteSelection()}
@@ -66,8 +82,8 @@ extension EditorController {
     @objc func deselectAction(_ sender:Any?){canvas.finishEditing()}
     func confirmDiscard()->Bool{
         guard paintDocument.isDirty else{return true}
-        let a=NSAlert();a.messageText="Сохранить изменения?";a.informativeText="\(paintDocument.fileURL?.lastPathComponent ?? "Без имени") содержит несохранённые изменения."
-        a.addButton(withTitle:"Сохранить");a.addButton(withTitle:"Отмена");a.addButton(withTitle:"Не сохранять")
+        let a=NSAlert();a.messageText=L("Сохранить изменения?");a.informativeText=L("%@ содержит несохранённые изменения.",paintDocument.fileURL?.lastPathComponent ?? L("Без имени"))
+        a.addButton(withTitle:L("Сохранить"));a.addButton(withTitle:L("Отмена"));a.addButton(withTitle:L("Не сохранять"))
         switch a.runModal(){case .alertFirstButtonReturn:return saveDocument();case .alertThirdButtonReturn:return true;default:return false}
     }
     func replaceDocument(_ state:MacPaintState,url:URL?=nil){
@@ -75,12 +91,12 @@ extension EditorController {
     }
     @objc func newAction(_ sender:Any?){
         canvas.finishEditing();guard confirmDiscard() else{return}
-        let a=NSAlert();a.messageText="Новое изображение";a.informativeText="Укажите размер холста в пикселях."
+        let a=NSAlert();a.messageText=L("Новое изображение");a.informativeText=L("Укажите размер холста в пикселях.")
         let w=numberField("1152"),h=numberField("720")
-        let transparent=NSButton(checkboxWithTitle:"Прозрачный фон",target:nil,action:nil)
-        let box=UI.column([UI.formRow("Ширина, px",w),UI.formRow("Высота, px",h),transparent],spacing:12)
+        let transparent=NSButton(checkboxWithTitle:L("Прозрачный фон"),target:nil,action:nil)
+        let box=UI.column([UI.formRow(L("Ширина, px"),w),UI.formRow(L("Высота, px"),h),transparent],spacing:12)
         a.accessoryView=PanelAccessoryView(content:box,minimumWidth:360)
-        a.addButton(withTitle:"Создать");a.addButton(withTitle:"Отмена")
+        a.addButton(withTitle:L("Создать"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=w;a.window.displayIfNeeded()
         if a.runModal() == .alertFirstButtonReturn{
             guard Raster.validSize(w.integerValue,h.integerValue) else{error(RasterError.invalidSize);return}
@@ -88,7 +104,7 @@ extension EditorController {
         }
     }
     @objc func openAction(_ sender:Any?){
-        canvas.finishEditing();let panel=NSOpenPanel();panel.allowedContentTypes=[.image,UTType(filenameExtension:"macpaint") ?? .data,UTType(filenameExtension:"paintmac") ?? .data];panel.allowsOtherFileTypes=true;panel.canChooseDirectories=false
+        canvas.finishEditing();let panel=NSOpenPanel();panel.title=L("Открыть…");panel.prompt=L("Открыть");panel.allowedContentTypes=[.image,UTType(filenameExtension:"macpaint") ?? .data,UTType(filenameExtension:"paintmac") ?? .data];panel.allowsOtherFileTypes=true;panel.canChooseDirectories=false
         if panel.runModal() == .OK,let url=panel.url{openDocument(url)}
     }
     func openDocument(_ url:URL){
@@ -100,7 +116,7 @@ extension EditorController {
             replaceDocument(state,url:url);NSDocumentController.shared.noteNewRecentDocumentURL(url)
         }catch{self.error(error)}
     }
-    @objc func importAction(_ sender:Any?){let p=NSOpenPanel();p.allowedContentTypes=[.image];if p.runModal() == .OK,let url=p.url{importImage(url)}}
+    @objc func importAction(_ sender:Any?){let p=NSOpenPanel();p.title=L("Добавить изображение слоем…");p.prompt=L("Открыть");p.allowedContentTypes=[.image];if p.runModal() == .OK,let url=p.url{importImage(url)}}
     func expandForImport(_ raster:Raster){
         let w=max(paintDocument.state.width,raster.width),h=max(paintDocument.state.height,raster.height)
         if (w != paintDocument.state.width || h != paintDocument.state.height) && Raster.validSize(w,h) && w*h*(paintDocument.state.layers.count+1)<=64_000_000{
@@ -117,29 +133,31 @@ extension EditorController {
     @discardableResult func saveDocument(saveAs:Bool=false)->Bool{
         canvas.finishEditing();var destination=paintDocument.fileURL
         if saveAs || !ProjectCodec.supportedExtensions.contains(destination?.pathExtension.lowercased() ?? ""){
-            let panel=NSSavePanel();panel.title="Сохранить проект со слоями";panel.allowedContentTypes=[UTType(filenameExtension:"macpaint") ?? .data];panel.canCreateDirectories=true
-            panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Без имени")+".macpaint"
+            let panel=NSSavePanel();panel.title=L("Сохранить проект со слоями");panel.allowedContentTypes=[UTType(filenameExtension:"macpaint") ?? .data];panel.canCreateDirectories=true
+            panel.prompt=L("Сохранить");panel.nameFieldLabel=L("Имя:")
+            panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? L("Без имени"))+".macpaint"
             guard panel.runModal() == .OK,let url=panel.url else{return false};destination=url
         }
         guard let url=destination else{return false}
-        do{try ProjectCodec.encode(paintDocument.state).write(to:url,options:.atomic);paintDocument.markSaved(url:url);NSDocumentController.shared.noteNewRecentDocumentURL(url);updateStatus("Проект сохранён");return true}catch{self.error(error);return false}
+        do{try ProjectCodec.encode(paintDocument.state).write(to:url,options:.atomic);paintDocument.markSaved(url:url);NSDocumentController.shared.noteNewRecentDocumentURL(url);updateStatus(L("Проект сохранён"));return true}catch{self.error(error);return false}
     }
     func makeExportPanel() -> (panel:NSSavePanel, picker:NSPopUpButton, target:ExportFormatTarget) {
-        let panel=NSSavePanel();panel.title="Экспорт изображения";panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Без имени")+".png"
-        let formats=["PNG — с прозрачностью","JPEG — белый фон","TIFF — с прозрачностью","BMP — белый фон","GIF","HEIC — белый фон"]
+        let panel=NSSavePanel();panel.title=L("Экспорт изображения");panel.nameFieldStringValue=(paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? L("Без имени"))+".png"
+        panel.prompt=L("Экспорт");panel.nameFieldLabel=L("Имя:")
+        let formats=[L("PNG — с прозрачностью"),L("JPEG — белый фон"),L("TIFF — с прозрачностью"),L("BMP — белый фон"),"GIF",L("HEIC — белый фон")]
         let picker=NSPopUpButton(frame:CGRect(x:0,y:0,width:250,height:28));picker.addItems(withTitles:formats)
         let target=ExportFormatTarget(panel:panel);picker.target=target;picker.action=#selector(ExportFormatTarget.changed(_:));panel.allowedContentTypes=[.png]
         picker.translatesAutoresizingMaskIntoConstraints=false
         picker.widthAnchor.constraint(equalToConstant:270).isActive=true
-        picker.setAccessibilityLabel("Формат изображения")
-        panel.accessoryView=PanelAccessoryView(content:UI.formRow("Формат",picker,labelWidth:64),minimumWidth:420)
+        picker.setAccessibilityLabel(L("Формат изображения"))
+        panel.accessoryView=PanelAccessoryView(content:UI.formRow(L("Формат"),picker,labelWidth:64),minimumWidth:420)
         return (panel,picker,target)
     }
     @objc func exportAction(_ sender:Any?){
         canvas.finishEditing()
         let (panel,picker,target)=makeExportPanel()
         if panel.runModal() == .OK,let url=panel.url{
-            do{let type=ExportFormatTarget.extensions[picker.indexOfSelectedItem];try paintDocument.state.composite().encoded(type:type).write(to:url,options:.atomic);updateStatus("Экспортировано: \(url.lastPathComponent)")}
+            do{let type=ExportFormatTarget.extensions[picker.indexOfSelectedItem];try paintDocument.state.composite().encoded(type:type).write(to:url,options:.atomic);updateStatus(L("Экспортировано: %@",url.lastPathComponent))}
             catch{self.error(error)}
         }
         withExtendedLifetime(target){}
@@ -160,15 +178,15 @@ extension EditorController {
     func showResize(scale:Bool){
         canvas.commitFloating()
         let selected=canvas.selection,sourceW=scale ? Int(selected?.width ?? CGFloat(paintDocument.state.width)) : paintDocument.state.width,sourceH=scale ? Int(selected?.height ?? CGFloat(paintDocument.state.height)) : paintDocument.state.height
-        let a=NSAlert();a.messageText=scale ? "Изменить размер" : "Размер холста";a.informativeText=scale ? "Масштабировать \(selected != nil ? "выделение" : "все слои") изображения." : "Холст расширяется справа и снизу. При уменьшении края обрезаются."
+        let a=NSAlert();a.messageText=scale ? L("Изменить размер") : L("Размер холста");a.informativeText=scale ? (selected != nil ? L("Масштабировать выделение изображения.") : L("Масштабировать все слои изображения.")) : L("Холст расширяется справа и снизу. При уменьшении края обрезаются.")
         let w=numberField("\(sourceW)"),h=numberField("\(sourceH)")
-        let aspect=NSButton(checkboxWithTitle:"Сохранить пропорции (по ширине)",target:nil,action:nil);aspect.state = .on;aspect.isHidden = !scale
-        let nearest=NSButton(checkboxWithTitle:"Чёткие пиксели без сглаживания",target:nil,action:nil);nearest.isHidden = !scale
-        let unit=NSPopUpButton();unit.addItems(withTitles:["Пиксели","Проценты"]);unit.isHidden = !scale
-        let box=UI.column([UI.formRow("Единицы",unit),UI.formRow("Ширина",w),UI.formRow("Высота",h),aspect,nearest],spacing:12)
+        let aspect=NSButton(checkboxWithTitle:L("Сохранить пропорции (по ширине)"),target:nil,action:nil);aspect.state = .on;aspect.isHidden = !scale
+        let nearest=NSButton(checkboxWithTitle:L("Чёткие пиксели без сглаживания"),target:nil,action:nil);nearest.isHidden = !scale
+        let unit=NSPopUpButton();unit.addItems(withTitles:[L("Пиксели"),L("Проценты")]);unit.isHidden = !scale
+        let box=UI.column([UI.formRow(L("Единицы"),unit),UI.formRow(L("Ширина"),w),UI.formRow(L("Высота"),h),aspect,nearest],spacing:12)
         if !scale { box.arrangedSubviews[0].isHidden=true }
         a.accessoryView=PanelAccessoryView(content:box,minimumWidth:390)
-        a.addButton(withTitle:"Применить");a.addButton(withTitle:"Отмена")
+        a.addButton(withTitle:L("Применить"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=w;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn else{return}
         var nw=w.integerValue,nh=h.integerValue
@@ -179,9 +197,9 @@ extension EditorController {
         else{canvas.finishEditing();paintDocument.perform(scale ? "Изменить размер" : "Размер холста"){$0.resize(width:nw,height:nh,scale:scale,smooth:nearest.state != .on)};fitAction(nil)}
     }
     @objc func skewAction(_ sender:Any?){
-        canvas.commitFloating();let a=NSAlert();a.messageText="Наклон изображения";a.informativeText="Углы от −60° до 60°. Применяется к активному слою или выделению."
+        canvas.commitFloating();let a=NSAlert();a.messageText=L("Наклон изображения");a.informativeText=L("Углы от −60° до 60°. Применяется к активному слою или выделению.")
         let x=NSTextField(string:"0"),y=NSTextField(string:"0");x.widthAnchor.constraint(equalToConstant:70).isActive=true;y.widthAnchor.constraint(equalToConstant:70).isActive=true
-        let form=UI.column([UI.formRow("Горизонталь, °",x),UI.formRow("Вертикаль, °",y)],spacing:12);a.accessoryView=PanelAccessoryView(content:form);a.addButton(withTitle:"Применить");a.addButton(withTitle:"Отмена")
+        let form=UI.column([UI.formRow(L("Горизонталь, °"),x),UI.formRow(L("Вертикаль, °"),y)],spacing:12);a.accessoryView=PanelAccessoryView(content:form);a.addButton(withTitle:L("Применить"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=x;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn else{return}
         let hx=tan(max(-60,min(60,x.doubleValue)) * .pi/180),hy=tan(max(-60,min(60,y.doubleValue)) * .pi/180)
@@ -198,8 +216,8 @@ extension EditorController {
         if !canvas.transformSelection({$0.rotated(clockwise:clockwise)}){canvas.finishEditing();paintDocument.perform("Повернуть"){$0.rotate(clockwise:clockwise)};fitAction(nil)}
     }
     @objc func rotateAngleAction(_ sender:Any?){
-        let a=NSAlert();a.messageText="Произвольный поворот";a.informativeText="Угол в градусах, по часовой стрелке. Активный слой будет расширен до границ результата."
-        let angle=NSTextField(string:"15");angle.widthAnchor.constraint(equalToConstant:110).isActive=true;a.accessoryView=PanelAccessoryView(content:UI.formRow("Угол, °",angle));a.addButton(withTitle:"Повернуть");a.addButton(withTitle:"Отмена")
+        let a=NSAlert();a.messageText=L("Произвольный поворот");a.informativeText=L("Угол в градусах, по часовой стрелке. Активный слой будет расширен до границ результата.")
+        let angle=NSTextField(string:"15");angle.widthAnchor.constraint(equalToConstant:110).isActive=true;a.accessoryView=PanelAccessoryView(content:UI.formRow(L("Угол, °"),angle));a.addButton(withTitle:L("Повернуть"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=angle;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn,angle.doubleValue.isFinite else{return}
         let degrees=angle.doubleValue.truncatingRemainder(dividingBy:360)
@@ -219,21 +237,21 @@ extension EditorController {
     @objc func invertAction(_ sender:Any?){applyFilter("invert")}
     @objc func grayscaleAction(_ sender:Any?){applyFilter("grayscale")}
     func applyFilter(_ name:String){if !canvas.transformSelection({var r=$0;r.colorFilter(name);return r}){canvas.finishEditing();paintDocument.perform("Цветовой фильтр"){$0.layers[$0.activeIndex].raster.colorFilter(name)}}}
-    func showLayerLimit(){updateStatus("Достигнут лимит слоёв / памяти. Объедините существующие слои.");NSSound.beep()}
+    func showLayerLimit(){updateStatus(L("Достигнут лимит слоёв / памяти. Объедините существующие слои."));NSSound.beep()}
     @objc func addLayerAction(_ sender:Any?){canvas.finishEditing();guard paintDocument.canAddLayer() else{showLayerLimit();return};paintDocument.addLayer()}
     @objc func duplicateLayerAction(_ sender:Any?){canvas.finishEditing();guard paintDocument.canAddLayer() else{showLayerLimit();return};paintDocument.duplicateLayer()}
     @objc func deleteLayerAction(_ sender:Any?){canvas.finishEditing();paintDocument.deleteLayer()}
     @objc func mergeLayerAction(_ sender:Any?){canvas.finishEditing();paintDocument.mergeDown()}
-    @objc func flattenAction(_ sender:Any?){canvas.finishEditing();paintDocument.perform("Объединить видимые"){s in let r=s.composite();s.layers=[MacPaintLayer(name:"Изображение",raster:r)];s.activeIndex=0}}
+    @objc func flattenAction(_ sender:Any?){canvas.finishEditing();paintDocument.perform("Объединить видимые"){s in let r=s.composite();s.layers=[MacPaintLayer(name:L("Изображение"),raster:r)];s.activeIndex=0}}
     @objc func renameLayerAction(_ sender:Any?){renameLayer(at:paintDocument.state.activeIndex)}
     func renameLayer(at index:Int){
-        canvas.finishEditing();let a=NSAlert();a.messageText="Имя слоя";let field=NSTextField(string:paintDocument.state.layers[index].name);field.widthAnchor.constraint(greaterThanOrEqualToConstant:260).isActive=true;a.accessoryView=PanelAccessoryView(content:field,minimumWidth:320);a.addButton(withTitle:"Переименовать");a.addButton(withTitle:"Отмена")
+        canvas.finishEditing();let a=NSAlert();a.messageText=L("Имя слоя");let field=NSTextField(string:paintDocument.state.layers[index].name);field.widthAnchor.constraint(greaterThanOrEqualToConstant:260).isActive=true;a.accessoryView=PanelAccessoryView(content:field,minimumWidth:320);a.addButton(withTitle:L("Переименовать"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=field;a.window.displayIfNeeded()
         if a.runModal() == .alertFirstButtonReturn,!field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty{paintDocument.perform("Переименовать слой"){$0.layers[index].name=field.stringValue}}
     }
     func moveLayer(by delta:Int){canvas.finishEditing();let i=paintDocument.state.activeIndex,j=i+delta;guard paintDocument.state.layers.indices.contains(j) else{return};paintDocument.perform("Порядок слоёв"){$0.layers.swapAt(i,j);$0.activeIndex=j}}
     @objc func removeBackgroundAction(_ sender:Any?){
-        canvas.finishEditing();guard ensureEditableLayer() else{return};isBusy=true;updateStatus("Удаление фона…")
+        canvas.finishEditing();guard ensureEditableLayer() else{return};isBusy=true;updateStatus(L("Удаление фона…"))
         let index=paintDocument.state.activeIndex,image=paintDocument.state.layers[index].raster.image(),revision=paintDocument.state.revision
         DispatchQueue.global(qos:.userInitiated).async{[weak self] in
             do{
@@ -243,8 +261,8 @@ extension EditorController {
                 let ci=CIImage(cvPixelBuffer:buffer);let context=CIContext(options:[.useSoftwareRenderer:false])
                 guard let cg=context.createCGImage(ci,from:ci.extent) else{throw BackgroundError.noSubject}
                 let raster=try Raster(cgImage:cg)
-                DispatchQueue.main.async{guard let self else{return};self.isBusy=false;guard self.paintDocument.state.revision==revision else{return};self.paintDocument.perform("Удалить фон"){$0.layers[index].raster=raster};self.updateStatus("Фон удалён")}
-            }catch{DispatchQueue.main.async{guard let self else{return};self.isBusy=false;self.updateStatus("Не удалось удалить фон");self.error(error)}}
+                DispatchQueue.main.async{guard let self else{return};self.isBusy=false;guard self.paintDocument.state.revision==revision else{return};self.paintDocument.perform("Удалить фон"){$0.layers[index].raster=raster};self.updateStatus(L("Фон удалён"))}
+            }catch{DispatchQueue.main.async{guard let self else{return};self.isBusy=false;self.updateStatus(L("Не удалось удалить фон"));self.error(error)}}
         }
     }
     @objc func zoomInAction(_ sender:Any?){setZoom(canvas.zoom*1.25)}
@@ -264,9 +282,9 @@ extension EditorController {
     @objc func systemThemeAction(_ sender:Any?){setTheme(nil)}
     @objc func fullScreenAction(_ sender:Any?){window?.toggleFullScreen(sender)}
     @objc func helpAction(_ sender:Any?){
-        let a=NSAlert();a.messageText="MacPaint";a.informativeText="B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .macpaint со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются."
+        let a=NSAlert();a.messageText="MacPaint";a.informativeText=L("B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .macpaint со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются.")
         let helpText=a.informativeText
-        a.informativeText="Инструменты, работа с холстом и сочетания клавиш."
+        a.informativeText=L("Инструменты, работа с холстом и сочетания клавиш.")
         let text=NSTextView(frame:NSRect(x:0,y:0,width:400,height:750))
         text.isEditable=false;text.isSelectable=true;text.drawsBackground=false
         text.font = .systemFont(ofSize:13);text.textColor = .labelColor;text.string=helpText
@@ -275,13 +293,13 @@ extension EditorController {
         let scroll=NSScrollView();scroll.hasVerticalScroller=true;scroll.autohidesScrollers=true;scroll.drawsBackground=false;scroll.documentView=text
         scroll.widthAnchor.constraint(equalToConstant:400).isActive=true;scroll.heightAnchor.constraint(equalToConstant:350).isActive=true
         a.accessoryView=PanelAccessoryView(content:scroll,minimumWidth:448)
-        a.addButton(withTitle:"Понятно");a.layout();a.window.title=a.messageText;a.runModal()
+        a.addButton(withTitle:L("Понятно"));a.layout();a.window.title=a.messageText;a.runModal()
     }
 }
 
 private enum BackgroundError:LocalizedError{
     case noSubject
-    var errorDescription:String?{"Не удалось выделить объект. Попробуйте фотографию с хорошо различимым передним планом."}
+    var errorDescription:String?{L("Не удалось выделить объект. Попробуйте фотографию с хорошо различимым передним планом.")}
 }
 final class ExportFormatTarget:NSObject{
     static let extensions=["png","jpg","tiff","bmp","gif","heic"]

@@ -22,17 +22,17 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     }
     let canvas=CanvasView()
     let scroll=CanvasScrollView()
-    let sidebar=SurfaceView()
-    let sidebarContainer=NSView()
-    let layerStack=TopStackView()
-    let statusLabel=UI.label("",size:11)
-    let dimensionsLabel=UI.label("",size:11)
-    let coordinatesLabel=UI.label("",size:11)
-    let zoomLabel=UI.label("75%",size:11)
-    let sizeLabel=UI.label("6 px",size:11)
-    let opacityLabel=UI.label("100%",size:11)
-    let layerOpacity=NSSlider(value:1,minValue:0,maxValue:1,target:nil,action:nil)
-    let zoomSlider=NSSlider(value:log2(0.75),minValue:log2(0.1),maxValue:log2(32),target:nil,action:nil)
+    var sidebar=SurfaceView()
+    var sidebarContainer=NSView()
+    var layerStack=TopStackView()
+    var statusLabel=UI.label("",size:11)
+    var dimensionsLabel=UI.label("",size:11)
+    var coordinatesLabel=UI.label("",size:11)
+    var zoomLabel=UI.label("75%",size:11)
+    var sizeLabel=UI.label("6 px",size:11)
+    var opacityLabel=UI.label("100%",size:11)
+    var layerOpacity=NSSlider(value:1,minValue:0,maxValue:1,target:nil,action:nil)
+    var zoomSlider=NSSlider(value:log2(0.75),minValue:log2(0.1),maxValue:log2(32),target:nil,action:nil)
     var sizeSlider=NSSlider(value:6,minValue:1,maxValue:100,target:nil,action:nil)
     var opacitySlider=NSSlider(value:1,minValue:0.01,maxValue:1,target:nil,action:nil)
     var toolButtons:[MacPaintTool:ActionButton]=[:]
@@ -44,7 +44,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     var layerToggle:ActionButton!
     var undoButton:ActionButton!
     var redoButton:ActionButton!
-    let properties=NSStackView()
+    var properties=NSStackView()
     var textProperties=NSStackView()
     var normalProperties=NSStackView()
     var selectionProperties=NSStackView()
@@ -74,7 +74,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     }
     init(){
         let window=NSWindow(contentRect:CGRect(x:0,y:0,width:1340,height:860),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        super.init(window:window);window.contentView=SurfaceView();window.delegate=self;window.title="Без имени — MacPaint";window.minSize=CGSize(width:1024,height:640)
+        super.init(window:window);window.contentView=SurfaceView();window.delegate=self;window.title=L("Без имени — MacPaint");window.minSize=CGSize(width:1024,height:640)
         window.isReleasedWhenClosed=false;if !AppRunMode.isVerification{window.setFrameAutosaveName("MacPaintMainWindow")};window.center()
         buildInterface();connectDocument();canvas.registerForDraggedTypes([.fileURL]);window.makeFirstResponder(canvas)
         NSColorPanel.shared.showsAlpha=true;refreshAll()
@@ -87,7 +87,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         let body=NSView()
         scroll.hasHorizontalScroller=true;scroll.hasVerticalScroller=true;scroll.autohidesScrollers=true;scroll.drawsBackground=false;scroll.documentView=canvas
         scroll.onResize={ [weak self] in guard let self else{return};self.canvas.layoutCanvas(in:self.scroll.contentSize) }
-        canvas.editor=self;canvas.zoom=0.75;canvas.clipsToBounds=true
+        canvas.editor=self;canvas.clipsToBounds=true
         buildSidebar()
         for view in [header,ribbon,bar,body,footer]{view.translatesAutoresizingMaskIntoConstraints=false;root.addSubview(view)}
         scroll.translatesAutoresizingMaskIntoConstraints=false;sidebar.translatesAutoresizingMaskIntoConstraints=false;sidebarContainer.translatesAutoresizingMaskIntoConstraints=false
@@ -104,6 +104,28 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
             sidebarContainer.trailingAnchor.constraint(equalTo:body.trailingAnchor),sidebarContainer.topAnchor.constraint(equalTo:body.topAnchor),sidebarContainer.bottomAnchor.constraint(equalTo:body.bottomAnchor),layerWidth,
             sidebar.leadingAnchor.constraint(equalTo:sidebarContainer.leadingAnchor),sidebar.topAnchor.constraint(equalTo:sidebarContainer.topAnchor),sidebar.bottomAnchor.constraint(equalTo:sidebarContainer.bottomAnchor),sidebar.widthAnchor.constraint(equalToConstant:216)])
     }
+    func refreshLanguage(){
+        guard let root=window?.contentView else{return}
+        let origin=scroll.contentView.bounds.origin,hidden=sidebar.isHidden
+        let responder=window?.firstResponder
+        let canvasHasFocus=responder === canvas || (responder as? NSView)?.isDescendant(of:canvas) == true
+        // Keep the document, canvas, pending text, selection, zoom, and history intact.
+        scroll.removeFromSuperview()
+        for view in root.subviews{view.removeFromSuperview()}
+        sidebar=SurfaceView();sidebarContainer=NSView();layerStack=TopStackView()
+        statusLabel=UI.label("",size:11);dimensionsLabel=UI.label("",size:11);coordinatesLabel=UI.label("",size:11)
+        zoomLabel=UI.label("",size:11);sizeLabel=UI.label("\(Int(settings.size)) px",size:11);opacityLabel=UI.label("\(Int(settings.opacity*100))%",size:11)
+        sizeSlider=NSSlider(value:Double(settings.size),minValue:1,maxValue:100,target:nil,action:nil)
+        opacitySlider=NSSlider(value:Double(settings.opacity),minValue:0.01,maxValue:1,target:nil,action:nil)
+        zoomSlider=NSSlider(value:log2(Double(canvas.zoom)),minValue:log2(0.1),maxValue:log2(32),target:nil,action:nil)
+        layerOpacity=NSSlider(value:1,minValue:0,maxValue:1,target:nil,action:nil)
+        properties=NSStackView();toolButtons.removeAll();shapeButtons.removeAll();swatches.removeAll()
+        buildInterface()
+        sidebar.isHidden=hidden;layerWidth.constant=hidden ? 0 : 216;layerToggle.state=hidden ? .off : .on
+        refreshAll();updateTextStyleButtons();root.layoutSubtreeIfNeeded()
+        scroll.contentView.scroll(to:origin);scroll.reflectScrolledClipView(scroll.contentView)
+        if canvasHasFocus,let responder{window?.makeFirstResponder(responder)}
+    }
     func inset(_ inner:NSView,in outer:NSView,dx:CGFloat=12,dy:CGFloat=8){
         inner.translatesAutoresizingMaskIntoConstraints=false;outer.addSubview(inner)
         NSLayoutConstraint.activate([inner.leadingAnchor.constraint(equalTo:outer.leadingAnchor,constant:dx),inner.trailingAnchor.constraint(equalTo:outer.trailingAnchor,constant:-dx),inner.topAnchor.constraint(equalTo:outer.topAnchor,constant:dy),inner.bottomAnchor.constraint(equalTo:outer.bottomAnchor,constant:-dy)])
@@ -116,14 +138,14 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.widthAnchor.constraint(equalToConstant:32).isActive=true
         icon.heightAnchor.constraint(equalToConstant:32).isActive=true
-        icon.setAccessibilityLabel("Иконка MacPaint")
-        let file=ActionButton("Файл",width:56){[weak self] in self?.showFileMenu()}
-        let edit=ActionButton("Правка",width:65){[weak self] in self?.showEditMenu()}
-        let viewMenu=ActionButton("Вид",width:50){[weak self] in self?.showViewMenu()}
-        undoButton=ActionButton(symbol:"arrow.uturn.backward",tip:"Отменить (⌘Z)",width:32){[weak self] in self?.undoAction(nil)}
-        redoButton=ActionButton(symbol:"arrow.uturn.forward",tip:"Повторить (⇧⌘Z)",width:32){[weak self] in self?.redoAction(nil)}
-        let save=ActionButton("Сохранить",symbol:"square.and.arrow.down",tip:"Сохранить (⌘S)",width:112){[weak self] in self?.saveAction(nil)}
-        let export=ActionButton("Экспорт",symbol:"square.and.arrow.up",width:96){[weak self] in self?.exportAction(nil)}
+        icon.setAccessibilityLabel(L("Иконка MacPaint"))
+        let file=ActionButton(L("Файл"),width:56){[weak self] in self?.showFileMenu()}
+        let edit=ActionButton(L("Правка"),width:65){[weak self] in self?.showEditMenu()}
+        let viewMenu=ActionButton(L("Вид"),width:50){[weak self] in self?.showViewMenu()}
+        undoButton=ActionButton(symbol:"arrow.uturn.backward",tip:L("Отменить (⌘Z)"),width:32){[weak self] in self?.undoAction(nil)}
+        redoButton=ActionButton(symbol:"arrow.uturn.forward",tip:L("Повторить (⇧⌘Z)"),width:32){[weak self] in self?.redoAction(nil)}
+        let save=ActionButton(L("Сохранить"),symbol:"square.and.arrow.down",tip:L("Сохранить (⌘S)"),width:112){[weak self] in self?.saveAction(nil)}
+        let export=ActionButton(L("Экспорт"),symbol:"square.and.arrow.up",width:96){[weak self] in self?.exportAction(nil)}
         let stack=UI.row([icon,brand,UI.divider(),file,edit,viewMenu,UI.divider(),undoButton,redoButton,UI.spacer(),save,export],spacing:8)
         inset(stack,in:view,dx:16,dy:4);return view
     }
@@ -139,50 +161,51 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     private func buildRibbon()->NSView{
         let host=NSScrollView();host.hasHorizontalScroller=true;host.hasVerticalScroller=false;host.autohidesScrollers=true;host.scrollerStyle = .legacy;host.drawsBackground=false
         let ribbon=UI.row([],spacing:6);ribbon.alignment = .top
-        let paste=ActionButton("Вставить",symbol:"doc.on.clipboard",width:78,height:46){[weak self] in self?.pasteAction(nil)};paste.imagePosition = .imageAbove
-        let clipboard=UI.column([paste,UI.row([ActionButton(symbol:"scissors",tip:"Вырезать (⌘X)",width:34){[weak self] in self?.cutAction(nil)},ActionButton(symbol:"doc.on.doc",tip:"Копировать (⌘C)",width:34){[weak self] in self?.copyAction(nil)}])],spacing:5)
+        let paste=ActionButton(L("Вставить"),symbol:"doc.on.clipboard",width:78,height:46){[weak self] in self?.pasteAction(nil)};paste.imagePosition = .imageAbove
+        let clipboard=UI.column([paste,UI.row([ActionButton(symbol:"scissors",tip:L("Вырезать (⌘X)"),width:34){[weak self] in self?.cutAction(nil)},ActionButton(symbol:"doc.on.doc",tip:L("Копировать (⌘C)"),width:34){[weak self] in self?.copyAction(nil)}])],spacing:5)
         clipboard.alignment = .centerX
         let imageTools=UI.column([
-            UI.row([ActionButton("Выделить",symbol:"rectangle.dashed",width:102){[weak self] in self?.showSelectionMenu()}]),
-            UI.row([ActionButton(symbol:"crop.rotate",tip:"Обрезать выделение (⇧⌘X)",width:30){[weak self] in self?.cropAction(nil)},ActionButton(symbol:"arrow.up.left.and.arrow.down.right",tip:"Изменить размер (⌘R)",width:30){[weak self] in self?.resizeAction(nil)},ActionButton(symbol:"rotate.right",tip:"Повернуть / отразить",width:30){[weak self] in self?.showRotateMenu()}],spacing:4)
+            UI.row([ActionButton(L("Выделить"),symbol:"rectangle.dashed",width:102){[weak self] in self?.showSelectionMenu()}]),
+            UI.row([ActionButton(symbol:"crop.rotate",tip:L("Обрезать выделение (⇧⌘X)"),width:30){[weak self] in self?.cropAction(nil)},ActionButton(symbol:"arrow.up.left.and.arrow.down.right",tip:L("Изменить размер (⌘R)"),width:30){[weak self] in self?.resizeAction(nil)},ActionButton(symbol:"rotate.right",tip:L("Повернуть / отразить"),width:30){[weak self] in self?.showRotateMenu()}],spacing:4)
         ],spacing:3)
         let grid=NSGridView();grid.rowSpacing=5;grid.columnSpacing=5
         for row in [[MacPaintTool.pencil,.fill,.text],[.eraser,.eyedropper,.magnifier]] {
             grid.addRow(with:row.map { t in let b=ActionButton(symbol:t.symbol,tip:"\(t.title) (\(t.shortcut))",width:30){[weak self] in self?.setTool(t)};toolButtons[t]=b;return b })
         }
-        let brush=ActionButton("Кисти",symbol:"paintbrush.pointed.fill",width:104,height:46){[weak self] in self?.setTool(.brush)};brush.imagePosition = .imageAbove;toolButtons[.brush]=brush
+        let brush=ActionButton(L("Кисти"),symbol:"paintbrush.pointed.fill",width:104,height:46){[weak self] in self?.setTool(.brush)};brush.imagePosition = .imageAbove;toolButtons[.brush]=brush
         brushPicker=NSPopUpButton();brushPicker.isBordered=false;brushPicker.font = .systemFont(ofSize:10)
-        brushPicker.addItems(withTitles:BrushStyle.allCases.map(\.rawValue));brushPicker.target=self;brushPicker.action=#selector(brushChanged(_:));brushPicker.widthAnchor.constraint(equalToConstant:112).isActive=true
+        brushPicker.addItems(withTitles:BrushStyle.allCases.map(\.title));brushPicker.selectItem(at:BrushStyle.allCases.firstIndex(of:settings.brush) ?? 0);brushPicker.target=self;brushPicker.action=#selector(brushChanged(_:));brushPicker.widthAnchor.constraint(equalToConstant:112).isActive=true
         let brushes=UI.column([brush,brushPicker],spacing:3);brushes.alignment = .centerX
         let shapes=NSGridView();shapes.rowSpacing=0;shapes.columnSpacing=0
         for i in 0..<3 { shapes.addRow(with:(0..<8).map { j in
             let shape=MacPaintShape.allCases[i*8+j],b=ShapeButton(shape);shapeButtons[shape]=b
             b.onPick={ [weak self] in self?.shape=shape;self?.setTool(.shape) };return b
         }) }
-        let outline=NSPopUpButton();outline.isBordered=false;outline.font = .systemFont(ofSize:10);outline.addItems(withTitles:["Контур","Без контура"]);outline.target=self;outline.action=#selector(outlineChanged(_:));outline.widthAnchor.constraint(equalToConstant:95).isActive=true
-        let fill=NSPopUpButton();fill.isBordered=false;fill.font = .systemFont(ofSize:10);fill.addItems(withTitles:["Без заливки","Сплошная заливка"]);fill.target=self;fill.action=#selector(shapeFillChanged(_:));fill.widthAnchor.constraint(equalToConstant:115).isActive=true
+        let outline=NSPopUpButton();outline.isBordered=false;outline.font = .systemFont(ofSize:10);outline.addItems(withTitles:[L("Контур"),L("Без контура")]);outline.target=self;outline.action=#selector(outlineChanged(_:));outline.widthAnchor.constraint(equalToConstant:95).isActive=true
+        let fill=NSPopUpButton();fill.isBordered=false;fill.font = .systemFont(ofSize:10);fill.addItems(withTitles:[L("Без заливки"),L("Сплошная заливка")]);fill.target=self;fill.action=#selector(shapeFillChanged(_:));fill.widthAnchor.constraint(equalToConstant:115).isActive=true
+        outline.selectItem(at:settings.outlineShape ? 0 : 1);fill.selectItem(at:settings.fillShape ? 1 : 0)
         let shapeGroup=UI.row([shapes,UI.column([outline,fill],spacing:4)],spacing:4)
         let colorSelectors=UI.row([],spacing:1)
-        colorOne=Swatch(color:.black,size:36);colorOne.primary=true;colorOne.toolTip="Основной цвет"
+        colorOne=Swatch(color:.black,size:36);colorOne.primary=true;colorOne.toolTip=L("Основной цвет")
         colorOne.onPick={ [weak self] _ in self?.chooseColor(secondary:false) }
-        colorTwo=Swatch(color:.white,size:30);colorTwo.toolTip="Фоновый цвет / правая кнопка"
+        colorTwo=Swatch(color:.white,size:30);colorTwo.toolTip=L("Фоновый цвет / правая кнопка")
         colorTwo.onPick={ [weak self] _ in self?.chooseColor(secondary:true) }
-        colorSelectors.addArrangedSubview(UI.column([colorOne,UI.label("Цвет 1",size:9)],spacing:1))
-        colorSelectors.addArrangedSubview(UI.column([colorTwo,UI.label("Цвет 2",size:9)],spacing:1))
+        colorSelectors.addArrangedSubview(UI.column([colorOne,UI.label(L("Цвет 1"),size:9)],spacing:1))
+        colorSelectors.addArrangedSubview(UI.column([colorTwo,UI.label(L("Цвет 2"),size:9)],spacing:1))
         let palette=NSGridView();palette.rowSpacing=1;palette.columnSpacing=1
         let colors:[UInt32]=[0x000000,0x7f7f7f,0x880015,0xed1c24,0xff7f27,0xffc90e,0x22b14c,0x00a2e8,0x3f48cc,0xa349a4,
                             0xffffff,0xc3c3c3,0xb97a57,0xffaec9,0xffc99b,0xfff200,0xb5e61d,0x99d9ea,0x7092be,0xc8bfe7,
                             0xf2f2f2,0x9ca3af,0x4c2639,0xf06b79,0xc67c48,0xe8c75b,0x76b6a0,0x66bdb5,0x9ea8d5,0xd4a9cc]
         for row in 0..<3 { palette.addRow(with:(0..<10).map { col in
             let hex=colors[row*10+col],color=NSColor(srgbRed:Double((hex>>16)&255)/255,green:Double((hex>>8)&255)/255,blue:Double(hex&255)/255,alpha:1)
-            let swatch=Swatch(color:color);swatches.append(swatch);swatch.toolTip=String(format:"#%06X · правая кнопка: цвет 2",hex)
+            let swatch=Swatch(color:color);swatches.append(swatch);swatch.toolTip=String(format:L("#%06X · правая кнопка: цвет 2"),hex)
             swatch.onPick={ [weak self] secondary in guard let self else{return};if secondary{self.settings.secondary=color}else{self.settings.color=color};self.refreshColors() };return swatch
         }) }
-        let more=ActionButton(symbol:"slider.horizontal.3",tip:"Изменить цвета",width:25){[weak self] in self?.chooseColor(secondary:false)}
+        let more=ActionButton(symbol:"slider.horizontal.3",tip:L("Изменить цвета"),width:25){[weak self] in self?.chooseColor(secondary:false)}
         let colorsContent=UI.row([colorSelectors,palette,more],spacing:7)
-        layerToggle=ActionButton("Слои",symbol:"square.3.layers.3d",width:64,height:46){[weak self] in self?.toggleLayers(nil)};layerToggle.imagePosition = .imageAbove;layerToggle.state = .on
-        let bgRemove=ActionButton(symbol:"person.crop.rectangle.badge.minus",tip:"Удалить фон изображения",width:40){[weak self] in self?.removeBackgroundAction(nil)}
-        let groups:[NSView]=[group("Буфер обмена",content:clipboard,width:82),group("Изображение",content:imageTools,width:108),group("Инструменты",content:grid,width:100),group("Кисти",content:brushes,width:114),group("Фигуры",content:shapeGroup,width:321),group("Цвета",content:colorsContent,width:337),group("Слои",content:UI.column([layerToggle,bgRemove],spacing:3),width:66)]
+        layerToggle=ActionButton(L("Слои"),symbol:"square.3.layers.3d",width:64,height:46){[weak self] in self?.toggleLayers(nil)};layerToggle.imagePosition = .imageAbove;layerToggle.state = .on
+        let bgRemove=ActionButton(symbol:"person.crop.rectangle.badge.minus",tip:L("Удалить фон изображения"),width:40){[weak self] in self?.removeBackgroundAction(nil)}
+        let groups:[NSView]=[group(L("Буфер обмена"),content:clipboard,width:82),group(L("Изображение"),content:imageTools,width:108),group(L("Инструменты"),content:grid,width:100),group(L("Кисти"),content:brushes,width:114),group(L("Фигуры"),content:shapeGroup,width:321),group(L("Цвета"),content:colorsContent,width:337),group(L("Слои"),content:UI.column([layerToggle,bgRemove],spacing:3),width:66)]
         for (i,g) in groups.enumerated(){ribbon.addArrangedSubview(g);g.heightAnchor.constraint(equalToConstant:120).isActive=true;if i<groups.count-1{let d=UI.divider();d.heightAnchor.constraint(equalToConstant:94).isActive=true;ribbon.addArrangedSubview(d)}}
         ribbon.edgeInsets=NSEdgeInsets(top:0,left:12,bottom:0,right:12);ribbon.translatesAutoresizingMaskIntoConstraints=false;host.documentView=ribbon
         NSLayoutConstraint.activate([ribbon.heightAnchor.constraint(equalToConstant:138),ribbon.leadingAnchor.constraint(equalTo:host.contentView.leadingAnchor),ribbon.topAnchor.constraint(equalTo:host.contentView.topAnchor)])
@@ -192,37 +215,38 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         let host=SurfaceView(.controlBackgroundColor)
         sizeSlider.target=self;sizeSlider.action=#selector(sizeChanged(_:));sizeSlider.widthAnchor.constraint(equalToConstant:120).isActive=true
         opacitySlider.target=self;opacitySlider.action=#selector(opacityChanged(_:));opacitySlider.widthAnchor.constraint(equalToConstant:100).isActive=true
-        let tolerance=NSPopUpButton();tolerance.addItems(withTitles:["Точность заливки: 0","Допуск: 12","Допуск: 24","Допуск: 48","Допуск: 80"]);tolerance.selectItem(at:2);tolerance.font = .systemFont(ofSize:11);tolerance.isBordered=false;tolerance.target=self;tolerance.action=#selector(toleranceChanged(_:))
-        normalProperties=UI.row([UI.label("Размер"),sizeSlider,sizeLabel,UI.divider(),UI.label("Непрозрачность"),opacitySlider,opacityLabel,UI.divider(),tolerance],spacing:8)
+        let tolerance=NSPopUpButton();tolerance.addItems(withTitles:[L("Точность заливки: 0"),L("Допуск: 12"),L("Допуск: 24"),L("Допуск: 48"),L("Допуск: 80")]);tolerance.selectItem(at:[0,12,24,48,80].firstIndex(of:fillTolerance) ?? 2);tolerance.font = .systemFont(ofSize:11);tolerance.isBordered=false;tolerance.target=self;tolerance.action=#selector(toleranceChanged(_:))
+        normalProperties=UI.row([UI.label(L("Размер")),sizeSlider,sizeLabel,UI.divider(),UI.label(L("Непрозрачность")),opacitySlider,opacityLabel,UI.divider(),tolerance],spacing:8)
         let family=NSPopUpButton();family.addItems(withTitles:NSFontManager.shared.availableFontFamilies.sorted());family.selectItem(withTitle:fontFamily);family.widthAnchor.constraint(equalToConstant:170).isActive=true;family.font = .systemFont(ofSize:11);family.target=self;family.action=#selector(fontChanged(_:))
-        let size=NSComboBox();size.addItems(withObjectValues:["10","12","14","18","24","32","48","64","72","96","144"]);size.stringValue="32";size.widthAnchor.constraint(equalToConstant:64).isActive=true;size.target=self;size.action=#selector(fontSizeChanged(_:))
-        let bold=ActionButton("B",tip:"Полужирный",width:28){[weak self] in self?.textBold.toggle();self?.updateTextStyleButtons()};bold.font = .boldSystemFont(ofSize:13);bold.identifier=NSUserInterfaceItemIdentifier("bold")
-        let italic=ActionButton("I",tip:"Курсив",width:28){[weak self] in self?.textItalic.toggle();self?.updateTextStyleButtons()};italic.font=NSFontManager.shared.convert(.systemFont(ofSize:13),toHaveTrait:.italicFontMask);italic.identifier=NSUserInterfaceItemIdentifier("italic")
-        let underline=ActionButton("U",tip:"Подчёркнутый",width:28){[weak self] in self?.textUnderline.toggle();self?.updateTextStyleButtons()};underline.identifier=NSUserInterfaceItemIdentifier("underline")
-        let align=NSPopUpButton();align.addItems(withTitles:["По левому краю","По центру","По правому краю"]);align.font = .systemFont(ofSize:11);align.target=self;align.action=#selector(alignmentChanged(_:))
-        let background=NSPopUpButton();background.addItems(withTitles:["Прозрачный фон","Цветной фон"]);background.font = .systemFont(ofSize:11);background.target=self;background.action=#selector(textBackgroundChanged(_:))
+        let size=NSComboBox();size.addItems(withObjectValues:["10","12","14","18","24","32","48","64","72","96","144"]);size.stringValue="\(Int(fontSize))";size.widthAnchor.constraint(equalToConstant:64).isActive=true;size.target=self;size.action=#selector(fontSizeChanged(_:))
+        let bold=ActionButton("B",tip:L("Полужирный"),width:28){[weak self] in self?.textBold.toggle();self?.updateTextStyleButtons()};bold.font = .boldSystemFont(ofSize:13);bold.identifier=NSUserInterfaceItemIdentifier("bold")
+        let italic=ActionButton("I",tip:L("Курсив"),width:28){[weak self] in self?.textItalic.toggle();self?.updateTextStyleButtons()};italic.font=NSFontManager.shared.convert(.systemFont(ofSize:13),toHaveTrait:.italicFontMask);italic.identifier=NSUserInterfaceItemIdentifier("italic")
+        let underline=ActionButton("U",tip:L("Подчёркнутый"),width:28){[weak self] in self?.textUnderline.toggle();self?.updateTextStyleButtons()};underline.identifier=NSUserInterfaceItemIdentifier("underline")
+        let align=NSPopUpButton();align.addItems(withTitles:[L("По левому краю"),L("По центру"),L("По правому краю")]);align.font = .systemFont(ofSize:11);align.target=self;align.action=#selector(alignmentChanged(_:))
+        let background=NSPopUpButton();background.addItems(withTitles:[L("Прозрачный фон"),L("Цветной фон")]);background.font = .systemFont(ofSize:11);background.target=self;background.action=#selector(textBackgroundChanged(_:))
+        align.selectItem(at:[NSTextAlignment.left,.center,.right].firstIndex(of:textAlignment) ?? 0);background.selectItem(at:textOpaque ? 1 : 0)
         textProperties=UI.row([family,size,bold,italic,underline,UI.divider(),align,background],spacing:6);textProperties.isHidden=true
-        selectionProperties=UI.row([UI.label("Перетащите выделение · стрелки — сдвиг · Enter — применить · Esc — отменить",size:11)],spacing:8);selectionProperties.isHidden=true
+        selectionProperties=UI.row([UI.label(L("Перетащите выделение · стрелки — сдвиг · Enter — применить · Esc — отменить"),size:11)],spacing:8);selectionProperties.isHidden=true
         properties.orientation = .horizontal;properties.spacing=0;properties.alignment = .centerY
         for row in [normalProperties,textProperties,selectionProperties]{properties.addArrangedSubview(row)}
         properties.addArrangedSubview(UI.spacer());inset(properties,in:host,dx:18,dy:3);return host
     }
     private func buildSidebar(){
-        let title=UI.label("Слои",size:13,color:.labelColor,weight:.semibold)
-        let add=ActionButton(symbol:"plus",tip:"Новый слой (⇧⌘N)",width:28){[weak self] in self?.addLayerAction(nil)}
+        let title=UI.label(L("Слои"),size:13,color:.labelColor,weight:.semibold)
+        let add=ActionButton(symbol:"plus",tip:L("Новый слой (⇧⌘N)"),width:28){[weak self] in self?.addLayerAction(nil)}
         let header=UI.row([title,UI.spacer(),add],spacing:6)
-        let opacityHeader=UI.row([UI.label("Непрозрачность"),UI.spacer()],spacing:4)
+        let opacityHeader=UI.row([UI.label(L("Непрозрачность")),UI.spacer()],spacing:4)
         layerOpacity.target=self;layerOpacity.action=#selector(layerOpacityChanged(_:));layerOpacity.isContinuous=false
         let layersScroll=NSScrollView();layersScroll.drawsBackground=false;layersScroll.hasVerticalScroller=true;layersScroll.autohidesScrollers=true
         layerStack.orientation = .vertical;layerStack.spacing=6;layerStack.alignment = .width;layerStack.edgeInsets=NSEdgeInsets(top:0,left:8,bottom:8,right:8)
         layerStack.translatesAutoresizingMaskIntoConstraints=false;layersScroll.documentView=layerStack
         NSLayoutConstraint.activate([layerStack.widthAnchor.constraint(equalTo:layersScroll.contentView.widthAnchor)])
         let footer=UI.row([
-            ActionButton(symbol:"arrow.up",tip:"Слой выше",width:30){[weak self] in self?.moveLayer(by:1)},
-            ActionButton(symbol:"arrow.down",tip:"Слой ниже",width:30){[weak self] in self?.moveLayer(by:-1)},
-            ActionButton(symbol:"plus.square.on.square",tip:"Дублировать слой",width:30){[weak self] in self?.duplicateLayerAction(nil)},
-            ActionButton(symbol:"square.stack.3d.down.right",tip:"Объединить с нижним",width:30){[weak self] in self?.mergeLayerAction(nil)},
-            ActionButton(symbol:"trash",tip:"Удалить слой",width:30){[weak self] in self?.deleteLayerAction(nil)}],spacing:4)
+            ActionButton(symbol:"arrow.up",tip:L("Слой выше"),width:30){[weak self] in self?.moveLayer(by:1)},
+            ActionButton(symbol:"arrow.down",tip:L("Слой ниже"),width:30){[weak self] in self?.moveLayer(by:-1)},
+            ActionButton(symbol:"plus.square.on.square",tip:L("Дублировать слой"),width:30){[weak self] in self?.duplicateLayerAction(nil)},
+            ActionButton(symbol:"square.stack.3d.down.right",tip:L("Объединить с нижним"),width:30){[weak self] in self?.mergeLayerAction(nil)},
+            ActionButton(symbol:"trash",tip:L("Удалить слой"),width:30){[weak self] in self?.deleteLayerAction(nil)}],spacing:4)
         for v in [header,opacityHeader,layerOpacity,layersScroll,footer]{v.translatesAutoresizingMaskIntoConstraints=false;sidebar.addSubview(v)}
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo:sidebar.topAnchor,constant:12),header.leadingAnchor.constraint(equalTo:sidebar.leadingAnchor,constant:14),header.trailingAnchor.constraint(equalTo:sidebar.trailingAnchor,constant:-12),
@@ -234,9 +258,9 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     private func buildStatus()->NSView{
         let view=NSView();zoomSlider.target=self;zoomSlider.action=#selector(zoomChanged(_:));zoomSlider.widthAnchor.constraint(equalToConstant:130).isActive=true
         dimensionsLabel.widthAnchor.constraint(equalToConstant:125).isActive=true;coordinatesLabel.widthAnchor.constraint(equalToConstant:102).isActive=true;zoomLabel.widthAnchor.constraint(equalToConstant:42).isActive=true
-        let minus=ActionButton(symbol:"minus",tip:"Уменьшить (⌘−)",width:25){[weak self] in self?.zoomOutAction(nil)}
-        let plus=ActionButton(symbol:"plus",tip:"Увеличить (⌘+)",width:25){[weak self] in self?.zoomInAction(nil)}
-        let fit=ActionButton(symbol:"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left",tip:"По размеру окна (⌘0)",width:28){[weak self] in self?.fitAction(nil)}
+        let minus=ActionButton(symbol:"minus",tip:L("Уменьшить (⌘−)"),width:25){[weak self] in self?.zoomOutAction(nil)}
+        let plus=ActionButton(symbol:"plus",tip:L("Увеличить (⌘+)"),width:25){[weak self] in self?.zoomInAction(nil)}
+        let fit=ActionButton(symbol:"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left",tip:L("По размеру окна (⌘0)"),width:28){[weak self] in self?.fitAction(nil)}
         let stack=UI.row([statusLabel,UI.spacer(),coordinatesLabel,UI.divider(),dimensionsLabel,UI.divider(),fit,zoomLabel,minus,zoomSlider,plus],spacing:8)
         inset(stack,in:view,dx:14,dy:1);return view
     }
@@ -244,13 +268,13 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         canvas.invalidateImage();refreshAll();scheduleRecovery()
     }
     func refreshAll(){
-        window?.title="\(paintDocument.fileURL?.lastPathComponent ?? "Без имени") — MacPaint"
+        window?.title="\(paintDocument.fileURL?.lastPathComponent ?? L("Без имени")) — MacPaint"
         window?.isDocumentEdited=paintDocument.isDirty;window?.representedURL=paintDocument.fileURL
         undoButton?.isEnabled=paintDocument.canUndo;redoButton?.isEnabled=paintDocument.canRedo
         refreshLayers();refreshColors();updateToolButtons();updateStatus();canvas.layoutCanvas(in:scroll.contentSize)
     }
     func updateStatus(_ message:String?=nil){
-        statusLabel.stringValue=message ?? (tool == .shape ? shape.rawValue : tool.title)
+        statusLabel.stringValue=message ?? (tool == .shape ? shape.title : tool.title)
         let s=paintDocument.state
         if let r=canvas.selection { dimensionsLabel.stringValue="\(Int(r.width)) × \(Int(r.height)) px" }
         else{dimensionsLabel.stringValue="\(s.width) × \(s.height) px"}
@@ -282,7 +306,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
             let thumb=ThumbnailView();thumb.clipsToBounds=true;thumb.raster=layer.raster;thumb.widthAnchor.constraint(equalToConstant:64).isActive=true;thumb.heightAnchor.constraint(equalToConstant:44).isActive=true
             let name=UI.label(layer.name,size:11,color:layer.visible ? .labelColor : .tertiaryLabelColor,weight:i==paintDocument.state.activeIndex ? .semibold : .regular)
             let info=UI.label("\(Int(layer.opacity*100))%",size:10)
-            let visible=ActionButton(symbol:layer.visible ? "eye" : "eye.slash",tip:layer.visible ? "Скрыть слой" : "Показать слой",width:24){[weak self] in
+            let visible=ActionButton(symbol:layer.visible ? "eye" : "eye.slash",tip:layer.visible ? L("Скрыть слой") : L("Показать слой"),width:24){[weak self] in
                 guard let self else{return};self.canvas.finishEditing();self.paintDocument.perform("Видимость слоя"){$0.layers[i].visible.toggle()}
             }
             let content=UI.row([thumb,UI.column([name,info],spacing:5),UI.spacer(),visible],spacing:7);inset(content,in:row,dx:9,dy:10)
@@ -292,7 +316,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         layerOpacity.doubleValue=Double(paintDocument.state.layers[paintDocument.state.activeIndex].opacity)
     }
     func ensureEditableLayer()->Bool{
-        if !paintDocument.state.layers[paintDocument.state.activeIndex].visible { updateStatus("Слой скрыт. Включите его видимость в панели слоёв.");NSSound.beep();return false };return !isBusy
+        if !paintDocument.state.layers[paintDocument.state.activeIndex].visible { updateStatus(L("Слой скрыт. Включите его видимость в панели слоёв."));NSSound.beep();return false };return !isBusy
     }
     func setBrushSize(_ size:CGFloat){settings.size=size;sizeSlider.doubleValue=Double(size);sizeLabel.stringValue="\(Int(size)) px"}
     func swapColors(){swap(&settings.color,&settings.secondary);refreshColors()}
@@ -340,8 +364,8 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     func windowDidResize(_ notification:Notification){canvas.layoutCanvas(in:scroll.contentSize)}
     func validateMenuItem(_ item:NSMenuItem)->Bool{
         switch item.action {
-        case #selector(undoAction(_:)):item.title=paintDocument.canUndo ? "Отменить: \(paintDocument.undoName)" : "Отменить";return paintDocument.canUndo
-        case #selector(redoAction(_:)):item.title=paintDocument.canRedo ? "Повторить: \(paintDocument.redoName)" : "Повторить";return paintDocument.canRedo
+        case #selector(undoAction(_:)):item.title=paintDocument.canUndo ? L("Отменить: %@",L(paintDocument.undoName)) : L("Отменить");return paintDocument.canUndo
+        case #selector(redoAction(_:)):item.title=paintDocument.canRedo ? L("Повторить: %@",L(paintDocument.redoName)) : L("Повторить");return paintDocument.canRedo
         case #selector(cropAction(_:)):return canvas.selection != nil
         case #selector(mergeLayerAction(_:)):return paintDocument.state.activeIndex>0
         case #selector(toggleGrid(_:)):item.state=canvas.showGrid ? .on : .off;return true

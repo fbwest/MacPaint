@@ -16,6 +16,8 @@ APP="$PWD/dist/MacPaint.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/MacPaint" "$APP/Contents/MacOS/MacPaint"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+rm -rf "$APP/Contents/Resources/MacPaint_MacPaintCore.bundle"
+cp -R "$BIN_DIR/MacPaint_MacPaintCore.bundle" "$APP/Contents/Resources/"
 swift Scripts/MakeIcon.swift "$APP/Contents/Resources"
 if [[ -f Samples/Alpine.macpaint ]]; then
   cp Samples/Alpine.macpaint "$APP/Contents/Resources/Alpine.macpaint"

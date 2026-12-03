@@ -207,7 +207,7 @@ final class CanvasView: NSView {
             selection=editor.paintDocument.state.rect;liftSelection();selectionStart=selection!;moving=true;dragging=true
         default:
             guard editor.ensureEditableLayer() else{return}
-            dragging=true;editor.paintDocument.begin(editor.tool.title)
+            dragging=true;editor.paintDocument.begin(editor.tool.titleKey)
             baseRaster=editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster
             if editor.tool != .shape { paint(to:p,event:event) }
         }
@@ -260,7 +260,7 @@ final class CanvasView: NSView {
         if editor.tool == .lasso { lasso.closeSubpath();selectionPath=lasso.copy();needsDisplay=true }
         if [.select,.lasso].contains(editor.tool) { if selection?.isEmpty != false{selection=nil;selectionPath=nil};editor.updateStatus();return }
         if editor.tool == .shape && editor.shape == .curve && curveControl == nil {
-            curveEnds=(start,current);editor.paintDocument.commit();editor.updateStatus("Перетащите изгиб кривой; Enter — закончить");return
+            curveEnds=(start,current);editor.paintDocument.commit();editor.updateStatus(L("Перетащите изгиб кривой; Enter — закончить"));return
         }
         curveEnds=nil;curveControl=nil;baseRaster=nil;editor.paintDocument.commit();editor.updateStatus()
     }
@@ -357,7 +357,7 @@ final class CanvasView: NSView {
         let changed=transform(image);floating=changed
         selection=CGRect(x:r.minX,y:r.minY,width:CGFloat(changed.width),height:CGFloat(changed.height));selectionPath=nil;needsDisplay=true;return true
     }
-    private func addText(at p:CGPoint) {
+    func addText(at p:CGPoint) {
         guard let editor,editor.ensureEditableLayer() else{return}
         let w=min(440,max(80,CGFloat(editor.paintDocument.state.width)-p.x)),h=min(180,max(40,CGFloat(editor.paintDocument.state.height)-p.y))
         let view=NSTextView(frame:CGRect(x:canvasOrigin.x+p.x*zoom,y:canvasOrigin.y+p.y*zoom,width:w*zoom,height:h*zoom))
@@ -366,9 +366,9 @@ final class CanvasView: NSView {
         view.textContainerInset=CGSize(width:4,height:4);view.isVerticallyResizable=false;view.isHorizontallyResizable=false
         view.textContainer?.containerSize=CGSize(width:w*zoom-8,height:h*zoom-8);view.textContainer?.widthTracksTextView=true
         view.wantsLayer=true;view.layer?.borderWidth=1;view.layer?.borderColor=NSColor.controlAccentColor.cgColor
-        view.alignment=editor.textAlignment;view.toolTip="Введите текст. ⌘Enter — применить, Esc — отменить."
+        view.alignment=editor.textAlignment;view.toolTip=L("Введите текст. ⌘Enter — применить, Esc — отменить.")
         addSubview(view);textEditor=view;window?.makeFirstResponder(view)
-        editor.updateStatus("Текст: ⌘Enter — применить, Esc — отменить")
+        editor.updateStatus(L("Текст: ⌘Enter — применить, Esc — отменить"))
     }
     func commitText() {
         guard let textEditor,let editor else{return}
@@ -382,6 +382,7 @@ final class CanvasView: NSView {
     }
     func refreshTextSettings() {
         guard let editor,let textEditor else{return}
+        textEditor.toolTip=L("Введите текст. ⌘Enter — применить, Esc — отменить.")
         textEditor.font=editor.currentFont.scaled(by:zoom);textEditor.textColor=editor.settings.color
         textEditor.alignment=editor.textAlignment
         textEditor.typingAttributes[.underlineStyle]=editor.textUnderline ? NSUnderlineStyle.single.rawValue : 0

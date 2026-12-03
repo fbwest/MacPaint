@@ -22,10 +22,10 @@ public enum RasterError: LocalizedError {
     case invalidSize, unreadableImage, encodingFailed, invalidProject
     public var errorDescription: String? {
         switch self {
-        case .invalidSize: return "Недопустимый размер. Максимум 8192 × 8192 и 24 миллиона пикселей."
-        case .unreadableImage: return "Не удалось прочитать изображение."
-        case .encodingFailed: return "Не удалось сохранить изображение в выбранном формате."
-        case .invalidProject: return "Файл проекта повреждён или имеет неподдерживаемый формат."
+        case .invalidSize: return L("Недопустимый размер. Максимум 8192 × 8192 и 24 миллиона пикселей.")
+        case .unreadableImage: return L("Не удалось прочитать изображение.")
+        case .encodingFailed: return L("Не удалось сохранить изображение в выбранном формате.")
+        case .invalidProject: return L("Файл проекта повреждён или имеет неподдерживаемый формат.")
         }
     }
 }
