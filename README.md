@@ -128,6 +128,10 @@ Language checks use a separate preferences store. `Scripts/check.sh` also verifi
 
 Up to 8192 pixels per side, 24 million pixels per canvas, 64 layers, and 64 million pixels across all layers. Undo history is limited to approximately 256 MB or 60 operations. A recovery copy is saved in the current user's Application Support directory.
 
+### License
+
+Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
+
 ---
 
 ## Русский
@@ -255,3 +259,7 @@ dist/MacPaint.app/Contents/MacOS/MacPaint --localization-checks "$PWD/Verificati
 ### Ограничения
 
 До 8192 пикселей по одной стороне, до 24 млн пикселей на холст, до 64 слоёв и 64 млн пикселей суммарно по слоям. История ограничена приблизительно 256 МБ или 60 операциями. Резервная копия для аварийного восстановления сохраняется в каталоге Application Support текущего пользователя.
+
+### Лицензия
+
+Проект распространяется под [лицензией MIT](LICENSE). Copyright © 2026 fbwest.
