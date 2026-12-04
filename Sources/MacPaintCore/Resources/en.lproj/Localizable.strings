@@ -1,4 +1,7 @@
 // MacPaint interface strings.
+"История" = "History";
+"Выбрать" = "Select";
+"Выбрать инструмент выделения" = "Choose Selection Tool";
 " — копия" = " — copy";
 "#%06X · правая кнопка: цвет 2" = "#%06X · right-click: Color 2";
 "%@ содержит несохранённые изменения." = "%@ has unsaved changes.";
@@ -248,3 +251,5 @@
 "Экспорт изображения…" = "Export Image…";
 "Экспортировано: %@" = "Exported: %@";
 "Язык" = "Language";
+"Масштаб (%)" = "Zoom (%)";
+"Масштаб: 10–3200%" = "Zoom: 10–3200%";

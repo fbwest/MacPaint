@@ -5,18 +5,24 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
     var editor:EditorController!
     var pendingURL:URL?
     private var languageObserver:NSObjectProtocol?
+    private var needsInitialWindowActivation=true
+    func applicationDidBecomeActive(_ notification:Notification){
+        guard needsInitialWindowActivation,let window=editor?.window else{return}
+        needsInitialWindowActivation=false;window.makeKeyAndOrderFront(nil)
+    }
     func applicationDidFinishLaunching(_ notification:Notification){
         // Load the bundled icon directly so Dock also updates after replacing an existing build.
         if let url=Bundle.main.url(forResource:"AppIcon",withExtension:"icns"),let icon=NSImage(contentsOf:url) {
             icon.isTemplate=false
             NSApp.applicationIconImage=icon
         }
-        NSApp.setActivationPolicy(.regular);NSApp.appearance=NSAppearance(named:.aqua)
+        NSApp.appearance=NSAppearance(named:.aqua)
         editor=EditorController();buildMenus();editor.showWindow(nil);editor.fitAction(nil)
         languageObserver=NotificationCenter.default.addObserver(forName:Localization.didChange,object:Localization.shared,queue:.main){[weak self] _ in
             self?.editor.refreshLanguage();self?.buildMenus()
         }
         NSApp.activate(ignoringOtherApps:true)
+        if NSApp.isActive {applicationDidBecomeActive(notification)}
         if let url=pendingURL{editor.openDocument(url)}
         else if CommandLine.arguments.contains("--demo") { editor.replaceDocument(DemoArtwork.make()) }
         else if FileManager.default.fileExists(atPath:EditorController.recoveryURL.path){
@@ -98,5 +104,6 @@ if AppRunMode.isVerification {
     Localization.shared=Localization(defaults:defaults)
 }
 let application=NSApplication.shared
+application.setActivationPolicy(.regular)
 let delegate=AppDelegate();application.delegate=delegate
 application.run()

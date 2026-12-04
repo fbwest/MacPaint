@@ -85,7 +85,9 @@ final class SurfaceView:NSView {
 
 final class ActionButton:NSButton {
     var actionBlock:(()->Void)?
-    init(_ title:String="",symbol:String?=nil,tip:String?=nil,width:CGFloat?=nil,height:CGFloat=30,action:@escaping()->Void) {
+    private let isMomentary:Bool
+    init(_ title:String="",symbol:String?=nil,tip:String?=nil,width:CGFloat?=nil,height:CGFloat=30,isMomentary:Bool=false,action:@escaping()->Void) {
+        self.isMomentary=isMomentary
         super.init(frame:.zero);self.title=title;actionBlock=action
         bezelStyle = .recessed;isBordered=false;target=self;self.action=#selector(invoke)
         font = .systemFont(ofSize:12);imagePosition=title.isEmpty ? .imageOnly : .imageLeading
@@ -96,6 +98,8 @@ final class ActionButton:NSButton {
     }
     required init?(coder:NSCoder){fatalError()}
     @objc private func invoke(){
+        // AppKit leaves the state on even for momentary buttons. Only tools keep selection.
+        if isMomentary { state = .off;needsDisplay=true }
         UI.actionAnchor = self
         defer { UI.actionAnchor = nil }
         actionBlock?()
@@ -109,6 +113,7 @@ final class ActionButton:NSButton {
 }
 
 final class Swatch:NSControl {
+    override func acceptsFirstMouse(for event:NSEvent?)->Bool{true}
     var color:NSColor {
         didSet { let p=Pixel(color:color);setAccessibilityLabel(String(format:L("Цвет #%02X%02X%02X"),p.r,p.g,p.b));needsDisplay=true }
     }
@@ -146,9 +151,68 @@ final class ShapeButton:NSButton {
     }
 }
 
+final class MovableTextView:NSTextView {
+    private let dragBorderWidth:CGFloat=4
+    private let dragBorderOutset:CGFloat=10
+    private var dragStart:CGPoint?
+    private var dragOrigin=CGPoint.zero
+    func isOnDragBorder(_ point:CGPoint)->Bool {
+        bounds.insetBy(dx:-dragBorderOutset,dy:-dragBorderOutset).contains(point) && !bounds.insetBy(dx:dragBorderWidth,dy:dragBorderWidth).contains(point)
+    }
+    override func hitTest(_ point:NSPoint)->NSView? {
+        if !isHidden,alphaValue>0,isOnDragBorder(convert(point,from:superview)) {return self}
+        return super.hitTest(point)
+    }
+    override func resetCursorRects(){
+        super.resetCursorRects()
+        let w=min(dragBorderWidth,bounds.width/2),h=min(dragBorderWidth,bounds.height/2)
+        for rect in [CGRect(x:bounds.minX,y:bounds.minY,width:bounds.width,height:h),
+                     CGRect(x:bounds.minX,y:bounds.maxY-h,width:bounds.width,height:h),
+                     CGRect(x:bounds.minX,y:bounds.minY,width:w,height:bounds.height),
+                     CGRect(x:bounds.maxX-w,y:bounds.minY,width:w,height:bounds.height)] {
+            let visible=rect.intersection(visibleRect)
+            if !visible.isEmpty {addCursorRect(visible,cursor:.openHand)}
+        }
+    }
+    override func cursorUpdate(with event:NSEvent){
+        if dragStart != nil {NSCursor.closedHand.set()}
+        else if isOnDragBorder(convert(event.locationInWindow,from:nil)) {NSCursor.openHand.set()}
+        else {NSCursor.iBeam.set()}
+    }
+    override func mouseMoved(with event:NSEvent){
+        super.mouseMoved(with:event);cursorUpdate(with:event)
+    }
+    override func mouseDown(with event:NSEvent){
+        guard isOnDragBorder(convert(event.locationInWindow,from:nil)),let superview else {super.mouseDown(with:event);return}
+        dragStart=superview.convert(event.locationInWindow,from:nil);dragOrigin=frame.origin
+        window?.makeFirstResponder(self);NSCursor.closedHand.set()
+    }
+    override func mouseDragged(with event:NSEvent){
+        guard let dragStart,let superview else {super.mouseDragged(with:event);return}
+        let point=superview.convert(event.locationInWindow,from:nil)
+        setFrameOrigin(CGPoint(x:dragOrigin.x+point.x-dragStart.x,y:dragOrigin.y+point.y-dragStart.y))
+    }
+    override func mouseUp(with event:NSEvent){
+        guard dragStart != nil else {super.mouseUp(with:event);return}
+        dragStart=nil;window?.invalidateCursorRects(for:self);NSCursor.openHand.set()
+    }
+}
+
 final class LayerRow:NSView {
+    override func acceptsFirstMouse(for event:NSEvent?)->Bool{true}
+    override func hitTest(_ point:NSPoint)->NSView? {
+        guard let hit=super.hitTest(point) else{return nil}
+        return hit is NSButton ? hit : self
+    }
+    var isSelected=false {didSet{needsDisplay=true}}
     var select:(()->Void)?
     var rename:(()->Void)?
+    override func draw(_ dirtyRect:NSRect){
+        let path=NSBezierPath(roundedRect:bounds.insetBy(dx:0.5,dy:0.5),xRadius:7,yRadius:7)
+        (isSelected ? UI.blue.withAlphaComponent(0.12) : NSColor.controlBackgroundColor).setFill();path.fill()
+        if isSelected {UI.blue.withAlphaComponent(0.4).setStroke();path.lineWidth=1;path.stroke()}
+    }
+    override func viewDidChangeEffectiveAppearance(){super.viewDidChangeEffectiveAppearance();needsDisplay=true}
     override func mouseDown(with event:NSEvent){if event.clickCount==2{rename?()}else{select?()}}
 }
 

@@ -58,9 +58,14 @@ extension EditorController {
     func showEditMenu(){popup(editMenu())}
     func showViewMenu(){popup(viewMenu())}
     func showRotateMenu(){popup(imageMenu())}
-    func showSelectionMenu(){
+    func showSelectionMenu(){popup(selectionMenu())}
+    func selectionMenu()->NSMenu{
         let m=NSMenu();m.items=[item(L("Прямоугольное выделение"),#selector(rectSelectionAction(_:))),item(L("Произвольное выделение"),#selector(lassoAction(_:))),item(L("Перемещение"),#selector(moveToolAction(_:))),.separator(),item(L("Выделить всё"),#selector(selectAllAction(_:))),item(L("Снять выделение"),#selector(deselectAction(_:))),.separator()]
-        let t=item(L("Прозрачное выделение (цвет 2)"),#selector(toggleTransparentSelection(_:)));t.state=transparentSelection ? .on : .off;m.addItem(t);popup(m)
+        for (index,mode) in [MacPaintTool.select,.lasso].enumerated(){
+            m.items[index].image=UI.symbol(mode.symbol);m.items[index].state=selectionTool == mode ? .on : .off
+        }
+        let t=item(L("Прозрачное выделение (цвет 2)"),#selector(toggleTransparentSelection(_:)));t.state=transparentSelection ? .on : .off;m.addItem(t)
+        return m
     }
     @objc func rectSelectionAction(_ sender:Any?){setTool(.select)}
     @objc func lassoAction(_ sender:Any?){setTool(.lasso)}
@@ -78,13 +83,16 @@ extension EditorController {
         do{let raster=try Raster(cgImage:cg);expandForImport(raster);canvas.paste(raster)}catch{self.error(error)}
     }
     @objc func deleteAction(_ sender:Any?){canvas.deleteSelection()}
-    @objc func selectAllAction(_ sender:Any?){if let text=window?.firstResponder as? NSTextView{text.selectAll(sender)}else{setTool(.select);canvas.selectAll()}}
+    @objc func selectAllAction(_ sender:Any?){if let text=window?.firstResponder as? NSTextView{text.selectAll(sender)}else{activateSelectionTool();canvas.selectAll()}}
     @objc func deselectAction(_ sender:Any?){canvas.finishEditing()}
     func confirmDiscard()->Bool{
         guard paintDocument.isDirty else{return true}
         let a=NSAlert();a.messageText=L("Сохранить изменения?");a.informativeText=L("%@ содержит несохранённые изменения.",paintDocument.fileURL?.lastPathComponent ?? L("Без имени"))
-        a.addButton(withTitle:L("Сохранить"));a.addButton(withTitle:L("Отмена"));a.addButton(withTitle:L("Не сохранять"))
-        switch a.runModal(){case .alertFirstButtonReturn:return saveDocument();case .alertThirdButtonReturn:return true;default:return false}
+        let russian=Localization.shared.language == .russian
+        for title in russian ? ["Сохранить","Не сохранять","Отмена"] : ["Сохранить","Отмена","Не сохранять"] {a.addButton(withTitle:L(title))}
+        if russian {a.buttons[2].keyEquivalent="\u{1b}";a.buttons[2].keyEquivalentModifierMask=[]}
+        let discardResponse:NSApplication.ModalResponse=russian ? .alertSecondButtonReturn : .alertThirdButtonReturn
+        switch a.runModal(){case .alertFirstButtonReturn:return saveDocument();case discardResponse:return true;default:return false}
     }
     func replaceDocument(_ state:MacPaintState,url:URL?=nil){
         canvas.cancelSelection();recoveryWork?.cancel();paintDocument=MacPaintDocument(state:state);paintDocument.fileURL=url;connectDocument();canvas.invalidateImage();refreshAll();fitAction(nil)

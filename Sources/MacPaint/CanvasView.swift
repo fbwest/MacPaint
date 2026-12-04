@@ -150,12 +150,14 @@ final class CanvasView: NSView {
         addTrackingArea(tracking!)
     }
     override func cursorUpdate(with event: NSEvent) {
-        if spaceDown { NSCursor.openHand.set() }
+        if let text=textEditor as? MovableTextView,text.isOnDragBorder(text.convert(event.locationInWindow,from:nil)) {NSCursor.openHand.set()}
+        else if spaceDown { NSCursor.openHand.set() }
         else if editor?.tool == .text { NSCursor.iBeam.set() }
         else if editor?.tool == .move { NSCursor.openHand.set() }
         else { NSCursor.crosshair.set() }
     }
     override func mouseMoved(with event:NSEvent) {
+        cursorUpdate(with:event)
         let p=point(event);current=p;editor?.updateCoordinates(p)
         if !polygonPoints.isEmpty { needsDisplay=true }
     }
@@ -360,12 +362,14 @@ final class CanvasView: NSView {
     func addText(at p:CGPoint) {
         guard let editor,editor.ensureEditableLayer() else{return}
         let w=min(440,max(80,CGFloat(editor.paintDocument.state.width)-p.x)),h=min(180,max(40,CGFloat(editor.paintDocument.state.height)-p.y))
-        let view=NSTextView(frame:CGRect(x:canvasOrigin.x+p.x*zoom,y:canvasOrigin.y+p.y*zoom,width:w*zoom,height:h*zoom))
-        view.isRichText=false;view.drawsBackground=true;view.backgroundColor=NSColor.textBackgroundColor.withAlphaComponent(0.9)
+        let view=MovableTextView(frame:CGRect(x:canvasOrigin.x+p.x*zoom,y:canvasOrigin.y+p.y*zoom,width:w*zoom,height:h*zoom))
+        view.isRichText=false;view.drawsBackground=editor.textOpaque;view.backgroundColor=editor.settings.secondary
         view.textColor=editor.settings.color;view.font=editor.currentFont.scaled(by:zoom)
-        view.textContainerInset=CGSize(width:4,height:4);view.isVerticallyResizable=false;view.isHorizontallyResizable=false
-        view.textContainer?.containerSize=CGSize(width:w*zoom-8,height:h*zoom-8);view.textContainer?.widthTracksTextView=true
-        view.wantsLayer=true;view.layer?.borderWidth=1;view.layer?.borderColor=NSColor.controlAccentColor.cgColor
+        view.textContainerInset=CGSize(width:4,height:4);view.isVerticallyResizable=true;view.isHorizontallyResizable=false
+        view.minSize=view.frame.size;view.maxSize=CGSize(width:view.frame.width,height:CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.containerSize=CGSize(width:w*zoom-8,height:CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView=true;view.textContainer?.heightTracksTextView=false;view.textContainer?.lineFragmentPadding=0
+        view.wantsLayer=true;view.layer?.borderWidth=2;view.layer?.borderColor=NSColor.controlAccentColor.cgColor
         view.alignment=editor.textAlignment;view.toolTip=L("Введите текст. ⌘Enter — применить, Esc — отменить.")
         addSubview(view);textEditor=view;window?.makeFirstResponder(view)
         editor.updateStatus(L("Текст: ⌘Enter — применить, Esc — отменить"))
@@ -384,11 +388,13 @@ final class CanvasView: NSView {
         guard let editor,let textEditor else{return}
         textEditor.toolTip=L("Введите текст. ⌘Enter — применить, Esc — отменить.")
         textEditor.font=editor.currentFont.scaled(by:zoom);textEditor.textColor=editor.settings.color
+        textEditor.drawsBackground=editor.textOpaque;textEditor.backgroundColor=editor.settings.secondary
         textEditor.alignment=editor.textAlignment
         textEditor.typingAttributes[.underlineStyle]=editor.textUnderline ? NSUnderlineStyle.single.rawValue : 0
         if textEditor.textStorage?.length ?? 0 > 0 {
             textEditor.textStorage?.addAttribute(.underlineStyle,value:editor.textUnderline ? NSUnderlineStyle.single.rawValue : 0,range:NSRange(location:0,length:textEditor.textStorage!.length))
         }
+        textEditor.sizeToFit()
     }
     override func performKeyEquivalent(with event:NSEvent)->Bool {
         if event.modifierFlags.contains(.command) && event.keyCode==36 { commitText();return true }

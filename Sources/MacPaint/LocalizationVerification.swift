@@ -18,6 +18,18 @@ enum LocalizationVerification {
         try expect(Localization.shared.language==AppLanguage.preferred(in:Locale.preferredLanguages),"Initial system language")
         report.append("PASS initial system language without a stored override")
 
+        editor.lassoAction(nil)
+        try expect(editor.selectionTool == .lasso && editor.tool == .lasso,"Free-form mask choice")
+        editor.setTool(.brush)
+        try expect(editor.selectionToolButton.state == .off,"Inactive mask button")
+        editor.selectionToolButton.performClick(nil)
+        try expect(editor.tool == .lasso && editor.selectionToolButton.state == .on,"Mask button restores chosen tool")
+        try expect(editor.selectionMenu().items[1].state == .on,"Chosen mask menu checkmark")
+        editor.rectSelectionAction(nil);editor.setTool(.pencil);editor.selectionToolButton.performClick(nil)
+        try expect(editor.tool == .select && editor.selectionMenu().items[0].state == .on,"Rectangular mask restores independently")
+        editor.lassoAction(nil);editor.setTool(.brush)
+        report.append("PASS separate mask activation button and remembered rectangle/free-form menu choice")
+
         editor.replaceDocument(DemoArtwork.make())
         let document=editor.paintDocument,canvas=editor.canvas
         document.state.layers[0].name="User layer / Мой слой"
@@ -38,6 +50,7 @@ enum LocalizationVerification {
             try expect(editor.sizeSlider.doubleValue==29 && editor.opacitySlider.doubleValue==0.42 && editor.fillTolerance==80,"Brush settings")
             try expect(editor.brushPicker.indexOfSelectedItem==BrushStyle.allCases.firstIndex(of:.watercolor),"Brush picker selection")
             try expect(NSApp.mainMenu?.items.contains(where:{$0.title==L("Файл")}) == true,"Live application menus")
+            try expect(editor.selectionTool == .lasso && editor.selectionMenu().items[1].state == .on,"Mask choice survives language switch")
             let (panel,picker,target)=editor.makeExportPanel()
             try expect(panel.title==L("Экспорт изображения") && picker.itemTitle(at:0)==L("PNG — с прозрачностью"),"Export dialog translation")
             withExtendedLifetime(target){}
