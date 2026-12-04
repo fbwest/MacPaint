@@ -26,7 +26,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
         if let url=pendingURL{editor.openDocument(url)}
         else if CommandLine.arguments.contains("--demo") { editor.replaceDocument(DemoArtwork.make()) }
         else if FileManager.default.fileExists(atPath:EditorController.recoveryURL.path){
-            let a=NSAlert();a.messageText=L("Восстановить несохранённый рисунок?");a.informativeText=L("После прошлого запуска осталась резервная копия проекта.");a.addButton(withTitle:L("Восстановить"));a.addButton(withTitle:L("Пропустить"))
+            let a=UI.alert();a.messageText=L("Восстановить несохранённый рисунок?");a.informativeText=L("После прошлого запуска осталась резервная копия проекта.");a.addButton(withTitle:L("Восстановить"));a.addButton(withTitle:L("Пропустить"))
             if a.runModal() == .alertFirstButtonReturn,let data=try? Data(contentsOf:EditorController.recoveryURL),let state=try? ProjectCodec.decode(data){editor.replaceDocument(state);editor.paintDocument.markRecovered();editor.refreshAll()}
             else{try? FileManager.default.removeItem(at:EditorController.recoveryURL)}
         }

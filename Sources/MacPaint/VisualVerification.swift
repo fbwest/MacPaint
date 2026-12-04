@@ -34,6 +34,29 @@ enum VisualVerification {
             try capture(root,to:folder.appendingPathComponent(name+".png"))
             report.append("PASS "+name)
         }
+        // A long imported/duplicated name must not affect card widths or the visibility button.
+        editor.paintDocument.state.layers[editor.paintDocument.state.layers.count-1].name=String(repeating:"Очень длинное имя слоя — копия ",count:20)
+        for dark in [false,true] {
+            editor.setTheme(NSAppearance(named:dark ? .darkAqua : .aqua))
+            window.setContentSize(NSSize(width:1024,height:612))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let rows=editor.layerStack.arrangedSubviews
+            for row in rows {
+                row.layoutSubtreeIfNeeded()
+                guard abs(row.frame.width-(editor.layerStack.bounds.width-16))<1,
+                      abs(row.frame.minX-8)<1,
+                      let eye=row.subviews.last as? NSButton,
+                      eye.frame.maxX<=row.bounds.width-8,
+                      let details=row.subviews.dropFirst().first as? NSStackView,
+                      let label=details.arrangedSubviews.first as? NSTextField,
+                      label.alignmentRect(forFrame:label.frame).width<=details.bounds.width+1,
+                      details.frame.maxX<eye.frame.minX else {
+                    throw Failure.layout("Long layer name escaped its fixed card bounds: row=\(row.frame), stack=\(editor.layerStack.bounds), children=\(row.subviews.map{String(describing:type(of:$0))+String(describing:$0.frame)})")
+                }
+            }
+            try capture(editor.sidebar,to:folder.appendingPathComponent(dark ? "long-layer-dark.png" : "long-layer-light.png"))
+            report.append("PASS fixed-width long layer names, "+(dark ? "dark" : "light"))
+        }
         editor.setTheme(NSAppearance(named:.aqua))
         for dark in [false,true] {
             editor.setTheme(NSAppearance(named:dark ? .darkAqua : .aqua))
@@ -58,27 +81,61 @@ enum VisualVerification {
             try capture(accessory,to:folder.appendingPathComponent(dark ? "export-accessory-dark.png" : "export-accessory-light.png"))
             report.append("PASS export accessory: 6 formats × 3 widths, "+(dark ? "dark" : "light"))
         }
-        editor.setTheme(NSAppearance(named:.aqua))
-        for (name,action) in [("dialog-new",{editor.newAction(nil)}),("dialog-resize",{editor.showResize(scale:true)}),("dialog-canvas",{editor.showResize(scale:false)}),("dialog-skew",{editor.skewAction(nil)}),("dialog-rotate",{editor.rotateAngleAction(nil)}),("dialog-rename",{editor.renameLayerAction(nil)}),("dialog-help",{editor.helpAction(nil)})] {
-            var captureError:Error?
-            var captured=false
-            let timer=Timer(timeInterval:0.3,repeats:false) { _ in
-                guard let modal=NSApp.modalWindow,let content=modal.contentView else {NSApp.abortModal();return}
-                modal.displayIfNeeded()
-                do {try capture(content,to:folder.appendingPathComponent(name+".png"));captured=true}
-                catch {captureError=error}
-                NSApp.stopModal(withCode:.cancel);modal.orderOut(nil)
+        for dark in [false,true] {
+            editor.setTheme(NSAppearance(named:dark ? .darkAqua : .aqua))
+            for (name,action) in [("dialog-new",{editor.newAction(nil)}),("dialog-resize",{editor.showResize(scale:true)}),("dialog-canvas",{editor.showResize(scale:false)}),("dialog-skew",{editor.skewAction(nil)}),("dialog-rotate",{editor.rotateAngleAction(nil)}),("dialog-rename",{editor.renameLayerAction(nil)}),("dialog-help",{editor.helpAction(nil)})] {
+                var captureError:Error?
+                var captured=false
+                let timer=Timer(timeInterval:0.3,repeats:false) { _ in
+                    guard let modal=NSApp.modalWindow,let content=modal.contentView else {NSApp.abortModal();return}
+                    modal.displayIfNeeded()
+                    do {try capture(content,to:folder.appendingPathComponent(name+(dark ? "-dark" : "")+".png"));captured=true}
+                    catch {captureError=error}
+                    NSApp.stopModal(withCode:.cancel);modal.orderOut(nil)
+                }
+                RunLoop.main.add(timer,forMode:.modalPanel)
+                RunLoop.main.add(timer,forMode:.common)
+                action()
+                timer.invalidate()
+                if let captureError {throw captureError}
+                if !captured {throw Failure.layout(name+" did not present a modal window")}
+                report.append("PASS "+name)
             }
-            RunLoop.main.add(timer,forMode:.modalPanel)
-            RunLoop.main.add(timer,forMode:.common)
-            action()
-            timer.invalidate()
-            if let captureError {throw captureError}
-            if !captured {throw Failure.layout(name+" did not present a modal window")}
-            report.append("PASS "+name)
+        }
+        let colorPanel=NSColorPanel.shared
+        for dark in [false,true] {
+            editor.setTheme(NSAppearance(named:dark ? .darkAqua : .aqua))
+            for secondary in [false,true] {
+                editor.settings.color = .black;editor.settings.secondary = .black
+                colorPanel.mode = .wheel
+                editor.chooseColor(secondary:secondary)
+                guard colorPanel.mode == .wheel,
+                      Pixel(color:colorPanel.color)==Pixel(color:.black),
+                      Pixel(color:editor.settings.color)==Pixel(color:.black),
+                      Pixel(color:editor.settings.secondary)==Pixel(color:.black) else {
+                    throw Failure.layout("Black color panel must preserve wheel mode and both paint colors")
+                }
+                colorPanel.displayIfNeeded()
+                if let content=colorPanel.contentView {
+                    try capture(content,to:folder.appendingPathComponent("color-black-"+(secondary ? "secondary" : "primary")+(dark ? "-dark" : "-light")+".png"))
+                }
+                // Native picker edits must reach the requested primary/secondary color.
+                colorPanel.color = .red;editor.colorChanged(colorPanel)
+                guard Pixel(color:secondary ? editor.settings.secondary : editor.settings.color)==Pixel(color:.red),
+                      Pixel(color:secondary ? editor.settings.color : editor.settings.secondary)==Pixel(color:.black) else {
+                    throw Failure.layout("Color panel updated the wrong paint color")
+                }
+            }
+            editor.settings.color = .red
+            colorPanel.mode = .wheel;editor.chooseColor(secondary:false)
+            guard colorPanel.mode == .wheel else {throw Failure.layout("Nonblack wheel mode changed")}
+            colorPanel.mode = .crayon;editor.settings.color = .black;editor.chooseColor(secondary:false)
+            guard colorPanel.mode == .crayon else {throw Failure.layout("Explicit non-wheel picker changed")}
+            colorPanel.orderOut(nil)
+            report.append("PASS black color picker: primary/secondary, color preservation, editing, wheel and alternate modes, "+(dark ? "dark" : "light"))
         }
         editor.paintDocument.markSaved();editor.recoveryWork?.cancel()
-        report.append("PASS 9 window states + 36 export accessory layouts")
+        report.append("PASS 9 window states + 2 long-name layouts + 36 export accessory layouts + 14 alert dialogs")
         try (report.joined(separator:"\n")+"\n").write(to:folder.appendingPathComponent("visual-checks.txt"),atomically:true,encoding:.utf8)
     }
     static func capture(_ view:NSView,to url:URL)throws {

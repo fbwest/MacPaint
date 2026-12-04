@@ -87,7 +87,7 @@ extension EditorController {
     @objc func deselectAction(_ sender:Any?){canvas.finishEditing()}
     func confirmDiscard()->Bool{
         guard paintDocument.isDirty else{return true}
-        let a=NSAlert();a.messageText=L("Сохранить изменения?");a.informativeText=L("%@ содержит несохранённые изменения.",paintDocument.fileURL?.lastPathComponent ?? L("Без имени"))
+        let a=UI.alert();a.messageText=L("Сохранить изменения?");a.informativeText=L("%@ содержит несохранённые изменения.",paintDocument.fileURL?.lastPathComponent ?? L("Без имени"))
         let russian=Localization.shared.language == .russian
         for title in russian ? ["Сохранить","Не сохранять","Отмена"] : ["Сохранить","Отмена","Не сохранять"] {a.addButton(withTitle:L(title))}
         if russian {a.buttons[2].keyEquivalent="\u{1b}";a.buttons[2].keyEquivalentModifierMask=[]}
@@ -99,7 +99,7 @@ extension EditorController {
     }
     @objc func newAction(_ sender:Any?){
         canvas.finishEditing();guard confirmDiscard() else{return}
-        let a=NSAlert();a.messageText=L("Новое изображение");a.informativeText=L("Укажите размер холста в пикселях.")
+        let a=UI.alert();a.messageText=L("Новое изображение");a.informativeText=L("Укажите размер холста в пикселях.")
         let w=numberField("1152"),h=numberField("720")
         let transparent=NSButton(checkboxWithTitle:L("Прозрачный фон"),target:nil,action:nil)
         let box=UI.column([UI.formRow(L("Ширина, px"),w),UI.formRow(L("Высота, px"),h),transparent],spacing:12)
@@ -186,7 +186,7 @@ extension EditorController {
     func showResize(scale:Bool){
         canvas.commitFloating()
         let selected=canvas.selection,sourceW=scale ? Int(selected?.width ?? CGFloat(paintDocument.state.width)) : paintDocument.state.width,sourceH=scale ? Int(selected?.height ?? CGFloat(paintDocument.state.height)) : paintDocument.state.height
-        let a=NSAlert();a.messageText=scale ? L("Изменить размер") : L("Размер холста");a.informativeText=scale ? (selected != nil ? L("Масштабировать выделение изображения.") : L("Масштабировать все слои изображения.")) : L("Холст расширяется справа и снизу. При уменьшении края обрезаются.")
+        let a=UI.alert();a.messageText=scale ? L("Изменить размер") : L("Размер холста");a.informativeText=scale ? (selected != nil ? L("Масштабировать выделение изображения.") : L("Масштабировать все слои изображения.")) : L("Холст расширяется справа и снизу. При уменьшении края обрезаются.")
         let w=numberField("\(sourceW)"),h=numberField("\(sourceH)")
         let aspect=NSButton(checkboxWithTitle:L("Сохранить пропорции (по ширине)"),target:nil,action:nil);aspect.state = .on;aspect.isHidden = !scale
         let nearest=NSButton(checkboxWithTitle:L("Чёткие пиксели без сглаживания"),target:nil,action:nil);nearest.isHidden = !scale
@@ -205,7 +205,7 @@ extension EditorController {
         else{canvas.finishEditing();paintDocument.perform(scale ? "Изменить размер" : "Размер холста"){$0.resize(width:nw,height:nh,scale:scale,smooth:nearest.state != .on)};fitAction(nil)}
     }
     @objc func skewAction(_ sender:Any?){
-        canvas.commitFloating();let a=NSAlert();a.messageText=L("Наклон изображения");a.informativeText=L("Углы от −60° до 60°. Применяется к активному слою или выделению.")
+        canvas.commitFloating();let a=UI.alert();a.messageText=L("Наклон изображения");a.informativeText=L("Углы от −60° до 60°. Применяется к активному слою или выделению.")
         let x=NSTextField(string:"0"),y=NSTextField(string:"0");x.widthAnchor.constraint(equalToConstant:70).isActive=true;y.widthAnchor.constraint(equalToConstant:70).isActive=true
         let form=UI.column([UI.formRow(L("Горизонталь, °"),x),UI.formRow(L("Вертикаль, °"),y)],spacing:12);a.accessoryView=PanelAccessoryView(content:form);a.addButton(withTitle:L("Применить"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=x;a.window.displayIfNeeded()
@@ -224,7 +224,7 @@ extension EditorController {
         if !canvas.transformSelection({$0.rotated(clockwise:clockwise)}){canvas.finishEditing();paintDocument.perform("Повернуть"){$0.rotate(clockwise:clockwise)};fitAction(nil)}
     }
     @objc func rotateAngleAction(_ sender:Any?){
-        let a=NSAlert();a.messageText=L("Произвольный поворот");a.informativeText=L("Угол в градусах, по часовой стрелке. Активный слой будет расширен до границ результата.")
+        let a=UI.alert();a.messageText=L("Произвольный поворот");a.informativeText=L("Угол в градусах, по часовой стрелке. Активный слой будет расширен до границ результата.")
         let angle=NSTextField(string:"15");angle.widthAnchor.constraint(equalToConstant:110).isActive=true;a.accessoryView=PanelAccessoryView(content:UI.formRow(L("Угол, °"),angle));a.addButton(withTitle:L("Повернуть"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=angle;a.window.displayIfNeeded()
         guard a.runModal() == .alertFirstButtonReturn,angle.doubleValue.isFinite else{return}
@@ -253,7 +253,7 @@ extension EditorController {
     @objc func flattenAction(_ sender:Any?){canvas.finishEditing();paintDocument.perform("Объединить видимые"){s in let r=s.composite();s.layers=[MacPaintLayer(name:L("Изображение"),raster:r)];s.activeIndex=0}}
     @objc func renameLayerAction(_ sender:Any?){renameLayer(at:paintDocument.state.activeIndex)}
     func renameLayer(at index:Int){
-        canvas.finishEditing();let a=NSAlert();a.messageText=L("Имя слоя");let field=NSTextField(string:paintDocument.state.layers[index].name);field.widthAnchor.constraint(greaterThanOrEqualToConstant:260).isActive=true;a.accessoryView=PanelAccessoryView(content:field,minimumWidth:320);a.addButton(withTitle:L("Переименовать"));a.addButton(withTitle:L("Отмена"))
+        canvas.finishEditing();let a=UI.alert();a.messageText=L("Имя слоя");let field=NSTextField(string:paintDocument.state.layers[index].name);field.widthAnchor.constraint(greaterThanOrEqualToConstant:260).isActive=true;a.accessoryView=PanelAccessoryView(content:field,minimumWidth:320);a.addButton(withTitle:L("Переименовать"));a.addButton(withTitle:L("Отмена"))
         a.layout();a.window.title=a.messageText;a.window.initialFirstResponder=field;a.window.displayIfNeeded()
         if a.runModal() == .alertFirstButtonReturn,!field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty{paintDocument.perform("Переименовать слой"){$0.layers[index].name=field.stringValue}}
     }
@@ -290,7 +290,7 @@ extension EditorController {
     @objc func systemThemeAction(_ sender:Any?){setTheme(nil)}
     @objc func fullScreenAction(_ sender:Any?){window?.toggleFullScreen(sender)}
     @objc func helpAction(_ sender:Any?){
-        let a=NSAlert();a.messageText="MacPaint";a.informativeText=L("B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .macpaint со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются.")
+        let a=UI.alert();a.messageText="MacPaint";a.informativeText=L("B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .macpaint со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются.")
         let helpText=a.informativeText
         a.informativeText=L("Инструменты, работа с холстом и сочетания клавиш.")
         let text=NSTextView(frame:NSRect(x:0,y:0,width:400,height:750))

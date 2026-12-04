@@ -9,6 +9,17 @@ enum AppRunMode {
 
 enum UI {
     static weak var actionAnchor: NSView?
+    /// One semantic surface color for app chrome and native dialogs in both themes.
+    static var surfaceColor: NSColor { .windowBackgroundColor }
+    static func prepareDialog(_ window: NSWindow) {
+        window.backgroundColor = surfaceColor
+        window.titlebarAppearsTransparent = true
+    }
+    static func alert(error: Error? = nil) -> NSAlert {
+        let alert = error.map { NSAlert(error: $0) } ?? NSAlert()
+        prepareDialog(alert.window)
+        return alert
+    }
     static let blue = NSColor(srgbRed:0.02,green:0.38,blue:0.82,alpha:1)
     static func label(_ text:String,size:CGFloat=11,color:NSColor = .secondaryLabelColor,weight:NSFont.Weight = .regular)->NSTextField {
         let l=NSTextField(labelWithString:text);l.font = .systemFont(ofSize:size,weight:weight);l.textColor=color;l.lineBreakMode = .byTruncatingTail;return l
@@ -76,7 +87,7 @@ final class AppIconView:NSImageView {
 
 final class SurfaceView:NSView {
     let fillColor:NSColor
-    init(_ color:NSColor = .windowBackgroundColor){fillColor=color;super.init(frame:.zero);wantsLayer=true;clipsToBounds=true}
+    init(_ color:NSColor = UI.surfaceColor){fillColor=color;super.init(frame:.zero);wantsLayer=true;clipsToBounds=true}
     required init?(coder:NSCoder){fatalError()}
     override var isOpaque:Bool{true}
     override func draw(_ dirtyRect:NSRect){fillColor.setFill();bounds.fill()}
@@ -209,7 +220,9 @@ final class LayerRow:NSView {
     var rename:(()->Void)?
     override func draw(_ dirtyRect:NSRect){
         let path=NSBezierPath(roundedRect:bounds.insetBy(dx:0.5,dy:0.5),xRadius:7,yRadius:7)
-        (isSelected ? UI.blue.withAlphaComponent(0.12) : NSColor.controlBackgroundColor).setFill();path.fill()
+        UI.surfaceColor.setFill();path.fill()
+        if isSelected {UI.blue.withAlphaComponent(0.12).setFill();path.fill()}
+        else {NSColor.separatorColor.setStroke();path.lineWidth=0.5;path.stroke()}
         if isSelected {UI.blue.withAlphaComponent(0.4).setStroke();path.lineWidth=1;path.stroke()}
     }
     override func viewDidChangeEffectiveAppearance(){super.viewDidChangeEffectiveAppearance();needsDisplay=true}

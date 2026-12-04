@@ -221,7 +221,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         return container
     }
     private func buildProperties()->NSView{
-        let host=SurfaceView(.controlBackgroundColor)
+        let host=SurfaceView()
         sizeSlider.target=self;sizeSlider.action=#selector(sizeChanged(_:));sizeSlider.widthAnchor.constraint(equalToConstant:120).isActive=true
         opacitySlider.target=self;opacitySlider.action=#selector(opacityChanged(_:));opacitySlider.widthAnchor.constraint(equalToConstant:100).isActive=true
         let tolerance=NSPopUpButton();tolerance.addItems(withTitles:[L("Точность заливки: 0"),L("Допуск: 12"),L("Допуск: 24"),L("Допуск: 48"),L("Допуск: 80")]);tolerance.selectItem(at:[0,12,24,48,80].firstIndex(of:fillTolerance) ?? 2);tolerance.font = .systemFont(ofSize:11);tolerance.isBordered=false;tolerance.target=self;tolerance.action=#selector(toleranceChanged(_:))
@@ -326,13 +326,30 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
             row.heightAnchor.constraint(equalToConstant:76).isActive=true
             let thumb=ThumbnailView();thumb.clipsToBounds=true;thumb.raster=layer.raster;thumb.widthAnchor.constraint(equalToConstant:64).isActive=true;thumb.heightAnchor.constraint(equalToConstant:44).isActive=true
             let name=UI.label(layer.name,size:11,color:layer.visible ? .labelColor : .tertiaryLabelColor,weight:i==paintDocument.state.activeIndex ? .semibold : .regular)
+            name.maximumNumberOfLines=1;name.toolTip=layer.name
+            name.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
             let info=UI.label("\(Int(layer.opacity*100))%",size:10)
             let visible=ActionButton(symbol:layer.visible ? "eye" : "eye.slash",tip:layer.visible ? L("Скрыть слой") : L("Показать слой"),width:24,isMomentary:true){[weak self] in
                 guard let self else{return};self.canvas.finishEditing();self.paintDocument.perform("Видимость слоя"){$0.layers[i].visible.toggle()}
             }
-            let content=UI.row([thumb,UI.column([name,info],spacing:5),UI.spacer(),visible],spacing:7);inset(content,in:row,dx:9,dy:10)
+            // Explicit edges keep intrinsic text width from widening a row or moving its eye button.
+            let details=UI.column([name,info],spacing:5);details.alignment = .leading
+            details.setClippingResistancePriority(.defaultLow,for:.horizontal)
+            for view in [thumb,details,visible]{view.translatesAutoresizingMaskIntoConstraints=false;row.addSubview(view)}
+            layerStack.addArrangedSubview(row)
+            NSLayoutConstraint.activate([
+                row.widthAnchor.constraint(equalTo:layerStack.widthAnchor,constant:-16),
+                thumb.leadingAnchor.constraint(equalTo:row.leadingAnchor,constant:9),
+                thumb.centerYAnchor.constraint(equalTo:row.centerYAnchor),
+                details.leadingAnchor.constraint(equalTo:thumb.trailingAnchor,constant:7),
+                details.trailingAnchor.constraint(equalTo:visible.leadingAnchor,constant:-7),
+                details.centerYAnchor.constraint(equalTo:row.centerYAnchor),
+                name.widthAnchor.constraint(equalTo:details.widthAnchor),
+                visible.trailingAnchor.constraint(equalTo:row.trailingAnchor,constant:-9),
+                visible.centerYAnchor.constraint(equalTo:row.centerYAnchor)
+            ])
             row.select={ [weak self] in guard let self else{return};self.canvas.finishEditing();self.paintDocument.state.activeIndex=i;self.refreshLayers();self.window?.makeFirstResponder(self.canvas) }
-            row.rename={ [weak self] in self?.renameLayer(at:i) };layerStack.addArrangedSubview(row)
+            row.rename={ [weak self] in self?.renameLayer(at:i) }
         }
         layerOpacity.doubleValue=Double(paintDocument.state.layers[paintDocument.state.activeIndex].opacity)
     }
@@ -343,7 +360,10 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     func swapColors(){swap(&settings.color,&settings.secondary);refreshColors()}
     func chooseColor(secondary:Bool){
         colorTargetSecondary=secondary;let panel=NSColorPanel.shared
-        panel.setTarget(self);panel.setAction(#selector(colorChanged(_:)));panel.color=secondary ? settings.secondary : settings.color;panel.isContinuous=true;panel.orderFront(nil)
+        let selected=secondary ? settings.secondary : settings.color
+        panel.setTarget(nil);panel.setAction(nil)
+        panel.color=selected
+        panel.setTarget(self);panel.setAction(#selector(colorChanged(_:)));panel.isContinuous=true;panel.orderFront(nil)
     }
     @objc func colorChanged(_ panel:NSColorPanel){if colorTargetSecondary{settings.secondary=panel.color}else{settings.color=panel.color};refreshColors()}
     @objc func brushChanged(_ sender:NSPopUpButton){settings.brush=BrushStyle.allCases[sender.indexOfSelectedItem];setTool(.brush)}
@@ -395,7 +415,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         }
         recoveryWork=work;DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+1.5,execute:work)
     }
-    func error(_ error:Error){let alert=NSAlert(error:error);alert.beginSheetModal(for:window!)}
+    func error(_ error:Error){let alert=UI.alert(error:error);alert.beginSheetModal(for:window!)}
     func windowShouldClose(_ sender:NSWindow)->Bool{canvas.finishEditing();discardConfirmedForClose=confirmDiscard();return discardConfirmedForClose}
     func windowWillClose(_ notification:Notification){recoveryWork?.cancel();try? FileManager.default.removeItem(at:Self.recoveryURL);NSApp.terminate(nil)}
     func windowDidResize(_ notification:Notification){canvas.layoutCanvas(in:scroll.contentSize)}
