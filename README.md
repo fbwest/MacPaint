@@ -60,6 +60,24 @@ This is an independent implementation. Cloud Copilot, Cocreator, generative fill
 | ⌘R / ⇧⌘R | Image size / canvas size |
 | ⇧⌘N | New layer |
 
+### Install with Homebrew
+
+Requires macOS 14 or later and Apple Silicon. Add the project's tap, then install:
+
+```sh
+brew tap fbwest/macpaint https://github.com/fbwest/MacPaint.git
+brew install --cask fbwest/macpaint/macpaint
+```
+
+This is a third-party tap maintained in this repository. Release builds currently use an ad-hoc signature and are not notarized by Apple; macOS may block the first launch. Homebrew installation does not remove that restriction.
+
+To update when a new release is added to the tap:
+
+```sh
+brew update
+brew upgrade --cask fbwest/macpaint/macpaint
+```
+
 ### Build and run
 
 Requires a Mac with Apple Silicon, macOS 14 or later, and Apple Command Line Tools with Swift 5.9+. A full Xcode installation is optional.
@@ -191,6 +209,24 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 | ⇧⌘E | Экспорт обычного изображения |
 | ⌘R / ⇧⌘R | Размер изображения / холста |
 | ⇧⌘N | Новый слой |
+
+### Установка через Homebrew
+
+Нужны macOS 14 или новее и Apple Silicon. Подключите tap проекта и установите приложение:
+
+```sh
+brew tap fbwest/macpaint https://github.com/fbwest/MacPaint.git
+brew install --cask fbwest/macpaint/macpaint
+```
+
+Это сторонний tap, который поддерживается в этом репозитории. Текущие релизные сборки имеют ad-hoc подпись и не нотариализированы Apple; macOS может заблокировать первый запуск. Установка через Homebrew не снимает это ограничение.
+
+Обновление после добавления нового релиза в tap:
+
+```sh
+brew update
+brew upgrade --cask fbwest/macpaint/macpaint
+```
 
 ### Сборка и запуск
 
