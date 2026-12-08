@@ -118,6 +118,24 @@ final class MacPaintCoreTests {
         r.stroke(from:CGPoint(x:20,y:8),to:CGPoint(x:20,y:12),settings:s,erasing:true)
         XCTAssertEqual(r.pixel(x:20,y:10),.clear)
     }
+    func testHoverStampMatchesActualPaintForEveryBrush(){
+        for brush in BrushStyle.allCases {
+            for size:CGFloat in [1,20,73] {
+                for opacity:CGFloat in [0.25,1] {
+                    for point in [CGPoint(x:80.25,y:79.75),CGPoint(x:0.5,y:1.25)] {
+                        var settings=DrawingSettings();settings.brush=brush;settings.size=size
+                        settings.opacity=opacity;settings.color=NSColor(srgbRed:0.2,green:0.4,blue:0.8,alpha:0.7)
+                        var painted=Raster(width:160,height:160)
+                        painted.stroke(from:point,to:point,settings:settings)
+                        let stamp=settings.stampPreview(at:point)
+                        var preview=Raster(width:160,height:160)
+                        preview.draw(stamp.raster,at:stamp.rect.origin)
+                        XCTAssertTrue(preview.bytes==painted.bytes,"Hover differs from paint: \(brush), size \(size), opacity \(opacity), point \(point)")
+                    }
+                }
+            }
+        }
+    }
     func testAllShapesAndBrushStylesRenderWithoutInvalidAlpha(){
         for shape in MacPaintShape.allCases{
             var r=Raster(width:64,height:64);var s=DrawingSettings();s.size=2;s.fillShape=true;s.secondary = .red
@@ -273,6 +291,7 @@ let cases:[(String,()throws->Void)]=[
     ("Fill tolerance and large transparent area",checks.testFillToleranceAndTransparentTarget),
     ("Clipped fill and clear",checks.testClipFillAndClear),
     ("Brush and eraser coordinates",checks.testBrushAndEraserAreRasterizedInTopLeftCoordinates),
+    ("Hover matches actual paint: 9 brushes, sizes, alpha and canvas edges",checks.testHoverStampMatchesActualPaintForEveryBrush),
     ("24 shapes and 9 brushes",checks.testAllShapesAndBrushStylesRenderWithoutInvalidAlpha),
     ("Layer compositing",checks.testLayerOpacityVisibilityAndOrder),
     ("Merge preserves appearance",checks.testMergeDoesNotChangeVisualResult),

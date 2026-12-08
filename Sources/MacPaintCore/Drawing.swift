@@ -111,56 +111,9 @@ public struct DrawingSettings {
 
 public extension Raster {
     mutating func stroke(from a: CGPoint, to b: CGPoint, settings s: DrawingSettings, erasing: Bool = false, clip: CGRect? = nil, mask: CGPath? = nil, pressure: CGFloat = 1) {
-        let size = max(1, s.size * pressure)
         withContext { c in
             if let clip { c.clip(to: clip) }; if let mask { c.addPath(mask); c.clip() }
-            c.setBlendMode(erasing ? .clear : .normal); c.setAlpha(s.opacity)
-            c.setStrokeColor(s.color.cgColor); c.setFillColor(s.color.cgColor)
-            c.setLineCap(.round); c.setLineJoin(.round); c.setLineWidth(size)
-            let dx = b.x-a.x, dy = b.y-a.y, distance = hypot(dx,dy)
-            switch s.brush {
-            case .round, .marker:
-                if s.brush == .marker { c.setAlpha(s.opacity*0.3); c.setLineCap(.square) }
-                if distance < 0.01 { c.fillEllipse(in: CGRect(x:a.x-size/2,y:a.y-size/2,width:size,height:size)) }
-                else { c.move(to: a); c.addLine(to: b); c.strokePath() }
-            case .pixel:
-                c.setShouldAntialias(false)
-                let steps = max(1,Int(distance))
-                for i in 0...steps { let t = CGFloat(i)/CGFloat(steps); c.fill(CGRect(x:round(a.x+dx*t-size/2),y:round(a.y+dy*t-size/2),width:ceil(size),height:ceil(size))) }
-            case .calligraphy:
-                let steps = max(1,Int(distance/2))
-                for i in 0...steps {
-                    let t = CGFloat(i)/CGFloat(steps), p = CGPoint(x:a.x+dx*t,y:a.y+dy*t)
-                    c.setLineWidth(max(1,size*0.2)); c.move(to: CGPoint(x:p.x-size*0.35,y:p.y+size*0.35)); c.addLine(to: CGPoint(x:p.x+size*0.35,y:p.y-size*0.35)); c.strokePath()
-                }
-            case .watercolor:
-                for j in (1...5).reversed() {
-                    c.setAlpha(s.opacity*0.035); c.setLineWidth(size * CGFloat(j)/3)
-                    c.move(to: a); c.addLine(to: b); c.strokePath()
-                    c.fillEllipse(in: CGRect(x:b.x-size*CGFloat(j)/6,y:b.y-size*CGFloat(j)/6,width:size*CGFloat(j)/3,height:size*CGFloat(j)/3))
-                }
-            case .oil, .natural:
-                for j in 0..<max(3,Int(size)) {
-                    let offset = CGFloat(j) - size/2
-                    c.setAlpha(s.opacity * (s.brush == .oil ? 0.5 : 0.24)); c.setLineWidth(s.brush == .oil ? 2 : 0.7)
-                    c.move(to: CGPoint(x:a.x+offset,y:a.y+offset*0.22)); c.addLine(to: CGPoint(x:b.x+offset,y:b.y+offset*0.22+0.1)); c.strokePath()
-                }
-            case .airbrush, .crayon:
-                let steps = max(1,Int(distance/2))
-                for i in 0...steps {
-                    let t = CGFloat(i)/CGFloat(steps), p = CGPoint(x:a.x+dx*t,y:a.y+dy*t)
-                    let dots = min(150, max(10, Int(size*1.5)))
-                    for j in 0..<dots {
-                        let hash = abs(sin(Double(i*793+j*331)+Double(p.x*3.1+p.y*7.7))*43758.5453)
-                        let angle = (hash-floor(hash))*2 * Double.pi
-                        let rr = abs(sin(hash*0.31))
-                        let radius = sqrt(rr) * Double(size)/2
-                        let d: CGFloat = s.brush == .crayon ? 1.1 : 0.8
-                        c.setAlpha(s.opacity * (s.brush == .crayon ? 0.38 : 0.13))
-                        c.fillEllipse(in: CGRect(x:p.x+cos(angle)*radius,y:p.y+sin(angle)*radius,width:d,height:d))
-                    }
-                }
-            }
+            renderStroke(in:c,from:a,to:b,settings:s,erasing:erasing,pressure:pressure)
         }
     }
     mutating func shape(_ shape: MacPaintShape, rect: CGRect, from: CGPoint, to: CGPoint, settings s: DrawingSettings, clip: CGRect? = nil, mask: CGPath? = nil, customPath: CGPath? = nil) {
@@ -184,5 +137,72 @@ public extension Raster {
                 .underlineStyle: underline ? NSUnderlineStyle.single.rawValue : 0]
             (text as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs)
         }
+    }
+}
+
+// Both the document and hover stamp use document coordinates, including procedural textures.
+private func renderStroke(in c:CGContext,from a:CGPoint,to b:CGPoint,settings s:DrawingSettings,erasing:Bool=false,pressure:CGFloat=1) {
+    let size=max(1,s.size*pressure)
+    c.setBlendMode(erasing ? .clear : .normal); c.setAlpha(s.opacity)
+    c.setStrokeColor(s.color.cgColor); c.setFillColor(s.color.cgColor)
+    c.setLineCap(.round); c.setLineJoin(.round); c.setLineWidth(size)
+    let dx = b.x-a.x, dy = b.y-a.y, distance = hypot(dx,dy)
+    switch s.brush {
+    case .round, .marker:
+        if s.brush == .marker { c.setAlpha(s.opacity*0.3); c.setLineCap(.square) }
+        if distance < 0.01 { c.fillEllipse(in: CGRect(x:a.x-size/2,y:a.y-size/2,width:size,height:size)) }
+        else { c.move(to: a); c.addLine(to: b); c.strokePath() }
+    case .pixel:
+        c.setShouldAntialias(false)
+        let steps = max(1,Int(distance))
+        for i in 0...steps { let t = CGFloat(i)/CGFloat(steps); c.fill(CGRect(x:round(a.x+dx*t-size/2),y:round(a.y+dy*t-size/2),width:ceil(size),height:ceil(size))) }
+    case .calligraphy:
+        let steps = max(1,Int(distance/2))
+        for i in 0...steps {
+            let t = CGFloat(i)/CGFloat(steps), p = CGPoint(x:a.x+dx*t,y:a.y+dy*t)
+            c.setLineWidth(max(1,size*0.2)); c.move(to: CGPoint(x:p.x-size*0.35,y:p.y+size*0.35)); c.addLine(to: CGPoint(x:p.x+size*0.35,y:p.y-size*0.35)); c.strokePath()
+        }
+    case .watercolor:
+        for j in (1...5).reversed() {
+            c.setAlpha(s.opacity*0.035); c.setLineWidth(size * CGFloat(j)/3)
+            c.move(to: a); c.addLine(to: b); c.strokePath()
+            c.fillEllipse(in: CGRect(x:b.x-size*CGFloat(j)/6,y:b.y-size*CGFloat(j)/6,width:size*CGFloat(j)/3,height:size*CGFloat(j)/3))
+        }
+    case .oil, .natural:
+        for j in 0..<max(3,Int(size)) {
+            let offset = CGFloat(j) - size/2
+            c.setAlpha(s.opacity * (s.brush == .oil ? 0.5 : 0.24)); c.setLineWidth(s.brush == .oil ? 2 : 0.7)
+            c.move(to: CGPoint(x:a.x+offset,y:a.y+offset*0.22)); c.addLine(to: CGPoint(x:b.x+offset,y:b.y+offset*0.22+0.1)); c.strokePath()
+        }
+    case .airbrush, .crayon:
+        let steps = max(1,Int(distance/2))
+        for i in 0...steps {
+            let t = CGFloat(i)/CGFloat(steps), p = CGPoint(x:a.x+dx*t,y:a.y+dy*t)
+            let dots = min(150, max(10, Int(size*1.5)))
+            for j in 0..<dots {
+                let hash = abs(sin(Double(i*793+j*331)+Double(p.x*3.1+p.y*7.7))*43758.5453)
+                let angle = (hash-floor(hash))*2 * Double.pi
+                let rr = abs(sin(hash*0.31))
+                let radius = sqrt(rr) * Double(size)/2
+                let d: CGFloat = s.brush == .crayon ? 1.1 : 0.8
+                c.setAlpha(s.opacity * (s.brush == .crayon ? 0.38 : 0.13))
+                c.fillEllipse(in: CGRect(x:p.x+cos(angle)*radius,y:p.y+sin(angle)*radius,width:d,height:d))
+            }
+        }
+    }
+}
+
+public extension DrawingSettings {
+    /// A small, disposable stamp; creating it never changes the document or its history.
+    func stampPreview(at point:CGPoint)->(raster:Raster,rect:CGRect) {
+        // Watercolor extends beyond the nominal brush diameter; keep that feathering.
+        let radius=max(1,size)+2
+        let rect=CGRect(x:point.x-radius,y:point.y-radius,width:radius*2,height:radius*2).integral
+        var raster=Raster(width:Int(rect.width),height:Int(rect.height))
+        raster.withContext { c in
+            c.translateBy(x:-rect.minX,y:-rect.minY)
+            renderStroke(in:c,from:point,to:point,settings:self)
+        }
+        return (raster,rect)
     }
 }

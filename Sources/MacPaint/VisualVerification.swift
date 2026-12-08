@@ -6,9 +6,10 @@ enum VisualVerification {
     enum Failure: Error { case layout(String) }
     static func run(editor:EditorController,folder:URL)throws {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        try verifyToolPreview(editor:editor,folder:folder)
         editor.replaceDocument(DemoArtwork.make())
         let window=editor.window!
-        var report=[String]()
+        var report=["PASS tool previews: color/size/opacity, pencil, eraser, zoom, hover exit, modifiers and document integrity"]
         let cases:[(String,NSSize,Bool,MacPaintTool,Bool,Bool)]=[
             ("main-light",NSSize(width:1340,height:860),false,.brush,true,false),
             ("minimum-light",NSSize(width:1024,height:612),false,.brush,true,false),
@@ -137,6 +138,79 @@ enum VisualVerification {
         editor.paintDocument.markSaved();editor.recoveryWork?.cancel()
         report.append("PASS 9 window states + 2 long-name layouts + 36 export accessory layouts + 14 alert dialogs")
         try (report.joined(separator:"\n")+"\n").write(to:folder.appendingPathComponent("visual-checks.txt"),atomically:true,encoding:.utf8)
+    }
+    private static func verifyToolPreview(editor:EditorController,folder:URL)throws {
+        let canvas=editor.canvas,window=editor.window!
+        editor.replaceDocument(MacPaintState(width:400,height:320))
+        window.makeKeyAndOrderFront(nil)
+        window.contentView?.layoutSubtreeIfNeeded();editor.setZoom(1)
+        editor.setTool(.brush);editor.settings.brush = .round
+        editor.settings.size=40;editor.settings.color = .red;editor.settings.opacity=0.5
+        let point=CGPoint(x:160,y:150)
+        func event(_ type:NSEvent.EventType = .mouseMoved,at p:CGPoint=point,flags:NSEvent.ModifierFlags=[])->NSEvent {
+            let location=canvas.convert(CGPoint(x:canvas.canvasOrigin.x+p.x*canvas.zoom,y:canvas.canvasOrigin.y+p.y*canvas.zoom),to:nil)
+            return NSEvent.mouseEvent(with:type,location:location,modifierFlags:flags,timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+        }
+        func snapshot()throws->Raster {
+            canvas.displayIfNeeded()
+            guard let bitmap=canvas.bitmapImageRepForCachingDisplay(in:canvas.bounds) else{throw RasterError.encodingFailed}
+            canvas.cacheDisplay(in:canvas.bounds,to:bitmap)
+            guard let image=bitmap.cgImage else{throw RasterError.encodingFailed}
+            return try Raster(cgImage:image)
+        }
+        func pixel(_ image:Raster,_ p:CGPoint)->Pixel {
+            let x=(canvas.canvasOrigin.x+p.x*canvas.zoom)*CGFloat(image.width)/canvas.bounds.width
+            let y=(canvas.canvasOrigin.y+p.y*canvas.zoom)*CGFloat(image.height)/canvas.bounds.height
+            return image.pixel(x:Int(x),y:Int(y))
+        }
+        func require(_ value:Bool,_ message:String)throws {if !value{throw Failure.layout("Tool preview: "+message)}}
+        canvas.clearToolPreview()
+        let baseline=try snapshot(),original=editor.paintDocument.state.layers[0].raster.bytes
+        let revision=editor.paintDocument.state.revision
+        canvas.mouseMoved(with:event())
+        let red=try snapshot(),redCenter=pixel(red,point)
+        try capture(canvas,to:folder.appendingPathComponent("preview-brush-red.png"))
+        try require(Int(redCenter.r)>Int(redCenter.g)+40 && redCenter.g>60,"red half-opacity stamp missing: key=\(window.isKeyWindow), center=\(redCenter)")
+        try require(pixel(red,CGPoint(x:point.x+25,y:point.y))==pixel(baseline,point),"brush size mismatch")
+        editor.settings.color = .blue;editor.setBrushSize(80)
+        let blue=try snapshot(),blueCenter=pixel(blue,point)
+        try require(Int(blueCenter.b)>Int(blueCenter.r)+40 && pixel(blue,CGPoint(x:point.x+30,y:point.y)) != pixel(baseline,point),"stationary color/size update missing")
+        editor.settings.opacity=0
+        try require(try snapshot().bytes==baseline.bytes,"zero-opacity stamp must be invisible")
+        editor.settings.opacity=0.5
+        canvas.mouseMoved(with:event(at:CGPoint(x:-10,y:100)))
+        try require(try snapshot().bytes==baseline.bytes,"preview outside canvas")
+        canvas.mouseMoved(with:event());canvas.mouseExited(with:event())
+        try require(try snapshot().bytes==baseline.bytes,"preview remained after mouse exit")
+        canvas.mouseMoved(with:event(flags:.option))
+        try require(try snapshot().bytes==baseline.bytes,"preview remained while sampling color")
+        canvas.mouseMoved(with:event())
+        let space=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,characters:" ",charactersIgnoringModifiers:" ",isARepeat:false,keyCode:49)!
+        canvas.keyDown(with:space)
+        try require(try snapshot().bytes==baseline.bytes,"preview remained while panning")
+        canvas.keyUp(with:space)
+        editor.setTool(.fill)
+        try require(try snapshot().bytes==baseline.bytes,"preview remained for fill tool")
+        editor.setTool(.pencil);canvas.mouseMoved(with:event())
+        let pencil=try snapshot()
+        try require(pixel(pencil,point) != pixel(baseline,point) && pixel(pencil,CGPoint(x:point.x+5,y:point.y))==pixel(baseline,point),"pencil footprint differs from its effective size")
+        try capture(canvas,to:folder.appendingPathComponent("preview-pencil.png"))
+        editor.setTool(.eraser);editor.setBrushSize(40)
+        let eraser=try snapshot()
+        try require(pixel(eraser,point)==pixel(baseline,point),"eraser outline filled the center")
+        try require(pixel(eraser,CGPoint(x:point.x-20,y:point.y+15)) != pixel(baseline,point),"square eraser edge missing")
+        try capture(canvas,to:folder.appendingPathComponent("preview-eraser.png"))
+        editor.setZoom(2);canvas.mouseMoved(with:event())
+        let enlarged=try snapshot()
+        try require(pixel(enlarged,CGPoint(x:point.x-20,y:point.y+15)) != pixel(enlarged,point),"eraser outline did not follow zoom")
+        try require(editor.paintDocument.state.layers[0].raster.bytes==original && editor.paintDocument.state.revision==revision && !editor.paintDocument.isDirty,"hover changed document/history")
+        // A click must erase the corners inside the square, and preserve pixels just outside it.
+        canvas.mouseDown(with:event(.leftMouseDown));canvas.mouseUp(with:event(.leftMouseUp))
+        let erased=editor.paintDocument.state.layers[0].raster
+        try require(erased.pixel(x:142,y:132).a==0 && erased.pixel(x:139,y:150) == .white,"actual eraser does not match square outline")
+        editor.undoAction(nil)
+        try require(editor.paintDocument.state.layers[0].raster.bytes==original,"undo did not restore eraser stroke")
+        canvas.clearToolPreview();editor.settings=DrawingSettings();editor.paintDocument.markSaved();editor.recoveryWork?.cancel()
     }
     static func capture(_ view:NSView,to url:URL)throws {
         view.displayIfNeeded()

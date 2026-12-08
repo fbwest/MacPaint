@@ -31,13 +31,13 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
             else{try? FileManager.default.removeItem(at:EditorController.recoveryURL)}
         }
         if let index=CommandLine.arguments.firstIndex(of:"--localization-checks"),CommandLine.arguments.count>index+1 {
-            RunLoop.main.perform(inModes:[.default]) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.7) { [weak self] in
                 guard let self else{return}
                 do {try LocalizationVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil)}
                 catch {fputs("Localization verification failed: \(error)\n",stderr);exit(1)}
             }
         } else if let index=CommandLine.arguments.firstIndex(of:"--visual-checks"),CommandLine.arguments.count>index+1 {
-            RunLoop.main.perform(inModes:[.default]) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.7) { [weak self] in
                 guard let self else{return}
                 do { try VisualVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil) }
                 catch { fputs("Visual verification failed: \(error)\n",stderr);exit(1) }

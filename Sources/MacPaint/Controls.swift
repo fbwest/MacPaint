@@ -47,6 +47,26 @@ enum UI {
     static func symbol(_ name:String,size:CGFloat=17)->NSImage? {
         NSImage(systemSymbolName:name,accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:size,weight:.regular))
     }
+    static func brushSample(_ brush:BrushStyle)->NSImage {
+        var settings=DrawingSettings();settings.brush=brush;settings.color = .black
+        settings.size=20;settings.opacity=1
+        // Use the real renderer at 2× resolution, independent of the current paint settings.
+        var sample=Raster(width:72,height:40)
+        if [.round,.calligraphy,.pixel].contains(brush) {
+            let center=CGPoint(x:36,y:20)
+            sample.stroke(from:center,to:center,settings:settings)
+        } else {
+            sample.stroke(from:CGPoint(x:20,y:20),to:CGPoint(x:52,y:20),settings:settings)
+        }
+        // Keep the brush texture while giving template rendering a full-opacity ink sample.
+        let peak=stride(from:3,to:sample.bytes.count,by:4).map{sample.bytes[$0]}.max() ?? 0
+        if peak>0 && peak<255 {
+            for i in stride(from:3,to:sample.bytes.count,by:4) {sample.bytes[i]=UInt8(Int(sample.bytes[i])*255/Int(peak))}
+        }
+        let image=NSImage(cgImage:sample.image(),size:NSSize(width:36,height:20))
+        image.isTemplate=true
+        return image
+    }
 }
 
 /// AppKit owns the outer frame of a panel accessory. Only its content uses Auto Layout.
@@ -159,6 +179,55 @@ final class ShapeButton:NSButton {
         c.saveGState()
         c.setStrokeColor((state == .on ? UI.blue : NSColor.labelColor).cgColor);c.setLineWidth(1.35);c.setLineJoin(.round)
         c.addPath(shape.path(in:bounds.insetBy(dx:5,dy:5)));c.strokePath();c.restoreGState()
+    }
+}
+
+final class ShapeStyleButton:NSButton {
+    override var isFlipped:Bool{true}
+    enum Kind {case outline,fill}
+    let kind:Kind
+    var onToggle:(()->Void)?
+    init(_ kind:Kind,applied:Bool) {
+        self.kind=kind
+        super.init(frame:.zero)
+        title="";isBordered=false;setButtonType(.toggle)
+        target=self;action=#selector(toggle)
+        widthAnchor.constraint(equalToConstant:48).isActive=true
+        heightAnchor.constraint(equalToConstant:34).isActive=true
+        update(applied:applied)
+    }
+    required init?(coder:NSCoder){fatalError()}
+    func update(applied:Bool) {
+        state=applied ? .on : .off
+        let label=kind == .outline ? L(applied ? "Контур" : "Без контура") : L(applied ? "Сплошная заливка" : "Без заливки")
+        toolTip=label;setAccessibilityLabel(label);needsDisplay=true
+    }
+    @objc private func toggle(){onToggle?()}
+    override func draw(_ dirtyRect:NSRect) {
+        if isHighlighted {
+            UI.blue.withAlphaComponent(0.13).setFill()
+            NSBezierPath(roundedRect:bounds.insetBy(dx:1,dy:1),xRadius:5,yRadius:5).fill()
+        }
+        guard let c=NSGraphicsContext.current?.cgContext else{return}
+        c.saveGState();defer{c.restoreGState()}
+        c.setStrokeColor(NSColor.labelColor.cgColor);c.setFillColor(NSColor.labelColor.cgColor)
+        c.setLineWidth(1.5);c.setLineJoin(.round)
+        let rect=CGRect(x:bounds.midX-16,y:bounds.midY-11,width:32,height:22)
+        let outer=MacPaintShape.rounded.path(in:rect)
+        if kind == .outline {
+            if state == .off {c.setLineDash(phase:0,lengths:[4,2.5])}
+            c.addPath(outer);c.strokePath()
+        } else {
+            c.addPath(outer);c.strokePath()
+            let innerRect=rect.insetBy(dx:3,dy:3)
+            let inner=MacPaintShape.rounded.path(in:innerRect)
+            c.addPath(inner)
+            if state == .on {c.fillPath()}
+            else {
+                c.strokePath();c.addPath(inner);c.clip()
+                c.move(to:CGPoint(x:innerRect.minX,y:innerRect.maxY));c.addLine(to:CGPoint(x:innerRect.maxX,y:innerRect.minY));c.strokePath()
+            }
+        }
     }
 }
 

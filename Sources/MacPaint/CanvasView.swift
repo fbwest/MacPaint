@@ -27,6 +27,8 @@ final class CanvasView: NSView {
     private var rightStroke = false
     private var textEditor: NSTextView?
     private var tracking: NSTrackingArea?
+    private var hoverLocationInWindow: CGPoint?
+    private var hoverModifiers: NSEvent.ModifierFlags = []
     private var polygonPoints: [CGPoint] = []
     private var curveEnds: (CGPoint, CGPoint)?
     private var curveControl: CGPoint?
@@ -122,7 +124,45 @@ final class CanvasView: NSView {
             c.setStrokeColor(editor.settings.color.cgColor);c.setLineWidth(editor.settings.size)
             c.move(to:polygonPoints[0]);for p in polygonPoints.dropFirst(){ c.addLine(to:p) };c.addLine(to:current);c.strokePath();c.restoreGState()
         }
+        drawToolPreview(in:c)
         if showRulers { drawRulers() }
+    }
+    private func drawToolPreview(in c:CGContext) {
+        guard let editor,let location=hoverLocationInWindow,window?.isKeyWindow == true,
+              !spaceDown,!panning,!hoverModifiers.contains(.option),textEditor == nil,
+              [.brush,.pencil,.eraser].contains(editor.tool),
+              editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].visible,
+              !editor.isBusy else{return}
+        let viewPoint=convert(location,from:nil)
+        guard visibleRect.contains(viewPoint),imageRect.contains(viewPoint) else{return}
+        if showRulers && (viewPoint.x<visibleRect.minX+28 || viewPoint.y<visibleRect.minY+22){return}
+        let p=CGPoint(x:(viewPoint.x-canvasOrigin.x)/zoom,y:(viewPoint.y-canvasOrigin.y)/zoom)
+        let settings=strokeSettings()
+        c.saveGState();defer{c.restoreGState()}
+        c.clip(to:imageRect)
+        c.translateBy(x:canvasOrigin.x,y:canvasOrigin.y);c.scaleBy(x:zoom,y:zoom)
+        if editor.tool == .eraser {
+            // Match the rounded pixel coordinates of the square eraser stamp.
+            let size=max(1,settings.size)
+            let rect=CGRect(x:round(p.x-size/2),y:round(p.y-size/2),width:ceil(size),height:ceil(size))
+            c.setStrokeColor(NSColor.white.cgColor);c.setLineWidth(3/zoom);c.stroke(rect)
+            c.setStrokeColor(NSColor.black.cgColor);c.setLineWidth(1/zoom);c.stroke(rect)
+        } else if !dragging {
+            // The stroke itself is already visible while dragging; avoid doubling its opacity.
+            let stamp=settings.stampPreview(at:p)
+            if let selection {c.clip(to:selection)}
+            if let selectionPath {c.addPath(selectionPath);c.clip()}
+            c.setAlpha(editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].opacity)
+            c.interpolationQuality=zoom>=1 ? .none : .high
+            c.translateBy(x:stamp.rect.minX,y:stamp.rect.maxY);c.scaleBy(x:1,y:-1)
+            c.draw(stamp.raster.image(),in:CGRect(origin:.zero,size:stamp.rect.size))
+        }
+    }
+    private func updateToolPreview(with event:NSEvent) {
+        hoverLocationInWindow=event.locationInWindow;hoverModifiers=event.modifierFlags;needsDisplay=true
+    }
+    func clearToolPreview() {
+        hoverLocationInWindow=nil;spaceDown=false;needsDisplay=true
     }
     private func checker(in r: CGRect, context c: CGContext) {
         c.setFillColor(NSColor.white.cgColor);c.fill(r)
@@ -146,7 +186,7 @@ final class CanvasView: NSView {
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas();if let tracking{removeTrackingArea(tracking)}
-        tracking=NSTrackingArea(rect:.zero,options:[.activeInKeyWindow,.mouseMoved,.inVisibleRect,.cursorUpdate],owner:self,userInfo:nil)
+        tracking=NSTrackingArea(rect:.zero,options:[.activeInKeyWindow,.mouseMoved,.mouseEnteredAndExited,.inVisibleRect,.cursorUpdate],owner:self,userInfo:nil)
         addTrackingArea(tracking!)
     }
     override func cursorUpdate(with event: NSEvent) {
@@ -156,15 +196,20 @@ final class CanvasView: NSView {
         else if editor?.tool == .move { NSCursor.openHand.set() }
         else { NSCursor.crosshair.set() }
     }
+    override func mouseEntered(with event:NSEvent) {updateToolPreview(with:event);cursorUpdate(with:event)}
+    override func mouseExited(with event:NSEvent) {hoverLocationInWindow=nil;needsDisplay=true}
+    override func flagsChanged(with event:NSEvent) {hoverModifiers=event.modifierFlags;needsDisplay=true;super.flagsChanged(with:event)}
     override func mouseMoved(with event:NSEvent) {
+        updateToolPreview(with:event)
         cursorUpdate(with:event)
         let p=point(event);current=p;editor?.updateCoordinates(p)
         if !polygonPoints.isEmpty { needsDisplay=true }
     }
     override func rightMouseDown(with event:NSEvent) { rightStroke=true;mouseDown(with:event) }
     override func rightMouseDragged(with event:NSEvent) { mouseDragged(with:event) }
-    override func rightMouseUp(with event:NSEvent) { mouseUp(with:event);rightStroke=false }
+    override func rightMouseUp(with event:NSEvent) { mouseUp(with:event);rightStroke=false;needsDisplay=true }
     override func mouseDown(with event:NSEvent) {
+        updateToolPreview(with:event)
         guard let editor else{return}
         if textEditor != nil { commitText() }
         window?.makeFirstResponder(self)
@@ -203,7 +248,9 @@ final class CanvasView: NSView {
             editor.paintDocument.perform("Заливка") { s in s.layers[s.activeIndex].raster.floodFill(x:Int(p.x),y:Int(p.y),color:color,tolerance:editor.fillTolerance,clip:selection,mask:selectionPath) }
         case .magnifier: editor.setZoom(zoom * (rightStroke || event.modifierFlags.contains(.option) ? 0.5 : 2), anchor:p)
         case .text: addText(at:p)
-        case .select,.lasso:
+        case .select:
+            dragging=true;needsDisplay=true
+        case .lasso:
             dragging=true;lasso=CGMutablePath();lasso.move(to:p);selection=CGRect(origin:p,size:CGSize(width:1,height:1));needsDisplay=true
         case .move:
             selection=editor.paintDocument.state.rect;liftSelection();selectionStart=selection!;moving=true;dragging=true
@@ -215,6 +262,7 @@ final class CanvasView: NSView {
         }
     }
     override func mouseDragged(with event:NSEvent) {
+        updateToolPreview(with:event)
         guard let editor else{return}
         if panning {
             let d=CGPoint(x:event.locationInWindow.x-panStart.x,y:event.locationInWindow.y-panStart.y)
@@ -238,7 +286,9 @@ final class CanvasView: NSView {
             needsDisplay=true;return
         }
         switch editor.tool {
-        case .select: selection=dragRect(start,constrained(p,event:event)).intersection(editor.paintDocument.state.rect).integral;needsDisplay=true
+        case .select:
+            selection=p == start ? nil : dragRect(start,constrained(p,event:event)).intersection(editor.paintDocument.state.rect).integral
+            needsDisplay=true
         case .lasso:
             lasso.addLine(to:p);selectionPath=lasso.copy();selection=lasso.boundingBox.intersection(editor.paintDocument.state.rect).integral;needsDisplay=true
         case .shape:
@@ -254,6 +304,7 @@ final class CanvasView: NSView {
         autoscroll(with:event)
     }
     override func mouseUp(with event:NSEvent) {
+        updateToolPreview(with:event)
         guard let editor else{return}
         if panning { panning=false;NSCursor.openHand.set();return }
         guard dragging else{return};dragging=false
@@ -270,7 +321,7 @@ final class CanvasView: NSView {
         guard let editor else{return DrawingSettings()};var s=editor.settings
         if rightStroke { s.color=editor.settings.secondary }
         if editor.tool == .pencil { s.brush = .pixel;s.size=max(1,min(4,s.size)) }
-        if editor.tool == .eraser { s.brush = .round;s.opacity=1 }
+        if editor.tool == .eraser { s.brush = .pixel;s.opacity=1 }
         return s
     }
     private func paint(to p:CGPoint,event:NSEvent) {
@@ -403,7 +454,7 @@ final class CanvasView: NSView {
     }
     override func keyDown(with event:NSEvent) {
         guard let editor else{return}
-        if event.keyCode==49 { spaceDown=true;NSCursor.openHand.set();return }
+        if event.keyCode==49 { spaceDown=true;needsDisplay=true;NSCursor.openHand.set();return }
         if event.keyCode==53 { cancelSelection();return }
         if event.keyCode==36 { finishEditing();return }
         if event.keyCode==51 || event.keyCode==117 { deleteSelection();return }
@@ -424,7 +475,7 @@ final class CanvasView: NSView {
         }
         super.keyDown(with:event)
     }
-    override func keyUp(with event:NSEvent) { if event.keyCode==49{spaceDown=false;NSCursor.crosshair.set()}else{super.keyUp(with:event)} }
+    override func keyUp(with event:NSEvent) { if event.keyCode==49{spaceDown=false;needsDisplay=true;cursorUpdate(with:event)}else{super.keyUp(with:event)} }
     override func magnify(with event:NSEvent) { editor?.setZoom(zoom*(1+event.magnification),anchor:point(event)) }
     override func scrollWheel(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { editor?.setZoom(zoom*exp(event.scrollingDeltaY*0.015),anchor:point(event)) }

@@ -7,7 +7,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     var selectionTool:MacPaintTool = .select
     var selectionToolButton:ActionButton!
     var shape:MacPaintShape = .rectangle
-    var settings=DrawingSettings()
+    var settings=DrawingSettings(){didSet{canvas.needsDisplay=true;refreshShapeStyleButtons()}}
     var fillTolerance=24
     var transparentSelection=false
     var textUnderline=false
@@ -39,6 +39,8 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     var opacitySlider=NSSlider(value:1,minValue:0.01,maxValue:1,target:nil,action:nil)
     var toolButtons:[MacPaintTool:ActionButton]=[:]
     var shapeButtons:[MacPaintShape:ShapeButton]=[:]
+    var outlineStyleButton:ShapeStyleButton?
+    var fillStyleButton:ShapeStyleButton?
     var swatches:[Swatch]=[]
     var colorOne:Swatch!
     var colorTwo:Swatch!
@@ -166,17 +168,23 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         }
         let brush=ActionButton(L("Кисти"),symbol:"paintbrush.pointed.fill",width:104,height:46){[weak self] in self?.setTool(.brush)};brush.imagePosition = .imageAbove;toolButtons[.brush]=brush
         brushPicker=NSPopUpButton();brushPicker.isBordered=false;brushPicker.font = .systemFont(ofSize:10)
-        brushPicker.addItems(withTitles:BrushStyle.allCases.map(\.title));brushPicker.selectItem(at:BrushStyle.allCases.firstIndex(of:settings.brush) ?? 0);brushPicker.target=self;brushPicker.action=#selector(brushChanged(_:));brushPicker.widthAnchor.constraint(equalToConstant:112).isActive=true
+        brushPicker.addItems(withTitles:BrushStyle.allCases.map(\.title))
+        for (index,style) in BrushStyle.allCases.enumerated() {brushPicker.item(at:index)?.image=UI.brushSample(style)}
+        brushPicker.imagePosition = .imageLeading
+        brushPicker.selectItem(at:BrushStyle.allCases.firstIndex(of:settings.brush) ?? 0);brushPicker.target=self;brushPicker.action=#selector(brushChanged(_:));brushPicker.widthAnchor.constraint(equalToConstant:144).isActive=true
         let brushes=UI.column([brush,brushPicker],spacing:3);brushes.alignment = .centerX
         let shapes=NSGridView();shapes.rowSpacing=0;shapes.columnSpacing=0
         for i in 0..<3 { shapes.addRow(with:(0..<8).map { j in
             let shape=MacPaintShape.allCases[i*8+j],b=ShapeButton(shape);shapeButtons[shape]=b
             b.onPick={ [weak self] in self?.shape=shape;self?.setTool(.shape) };return b
         }) }
-        let outline=NSPopUpButton();outline.isBordered=false;outline.font = .systemFont(ofSize:10);outline.addItems(withTitles:[L("Контур"),L("Без контура")]);outline.target=self;outline.action=#selector(outlineChanged(_:));outline.widthAnchor.constraint(equalToConstant:95).isActive=true
-        let fill=NSPopUpButton();fill.isBordered=false;fill.font = .systemFont(ofSize:10);fill.addItems(withTitles:[L("Без заливки"),L("Сплошная заливка")]);fill.target=self;fill.action=#selector(shapeFillChanged(_:));fill.widthAnchor.constraint(equalToConstant:115).isActive=true
-        outline.selectItem(at:settings.outlineShape ? 0 : 1);fill.selectItem(at:settings.fillShape ? 1 : 0)
-        let shapeGroup=UI.row([shapes,UI.column([outline,fill],spacing:4)],spacing:4)
+        let outline=ShapeStyleButton(.outline,applied:settings.outlineShape)
+        let fill=ShapeStyleButton(.fill,applied:settings.fillShape)
+        outline.onToggle={ [weak self] in self?.settings.outlineShape.toggle() }
+        fill.onToggle={ [weak self] in self?.settings.fillShape.toggle() }
+        outlineStyleButton=outline;fillStyleButton=fill
+        let styles=UI.column([outline,fill],spacing:6);styles.alignment = .centerX
+        let shapeGroup=UI.row([shapes,styles],spacing:8)
         let colorSelectors=UI.column([],spacing:8)
         colorOne=Swatch(color:.black,size:32);colorOne.primary=true;colorOne.toolTip=L("Основной цвет")
         colorOne.onPick={ [weak self] _ in self?.chooseColor(secondary:false) }
@@ -197,7 +205,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         let more=ActionButton(symbol:"slider.horizontal.3",tip:L("Изменить цвета"),width:25){[weak self] in self?.chooseColor(secondary:false)}
         let colorsContent=UI.row([colorSelectors,palette,more],spacing:7)
         layerToggle=ActionButton(symbol:"square.3.layers.3d",tip:L("Панель слоёв"),width:40,height:40){[weak self] in self?.toggleLayers(nil)};layerToggle.state = .on
-        let groups:[NSView]=[group(L("Буфер обмена"),content:clipboard,width:78),group(L("Изображение"),content:imageTools,width:104),group(L("Инструменты"),content:grid,width:100),group(L("Кисти"),content:brushes,width:112),group(L("Фигуры"),content:shapeGroup,width:321),group(L("Цвета"),content:colorsContent,width:300),group(L("Слои"),content:layerToggle,width:48)]
+        let groups:[NSView]=[group(L("Буфер обмена"),content:clipboard,width:78),group(L("Изображение"),content:imageTools,width:104),group(L("Инструменты"),content:grid,width:100),group(L("Кисти"),content:brushes,width:144),group(L("Фигуры"),content:shapeGroup,width:268),group(L("Цвета"),content:colorsContent,width:300),group(L("Слои"),content:layerToggle,width:48)]
         for (i,g) in groups.enumerated(){
             ribbon.addArrangedSubview(g);g.heightAnchor.constraint(equalToConstant:120).isActive=true
             if i<groups.count-1{let d=UI.divider();d.heightAnchor.constraint(equalToConstant:94).isActive=true;ribbon.addArrangedSubview(d)}
@@ -298,7 +306,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     func updateCoordinates(_ p:CGPoint){coordinatesLabel.stringValue=paintDocument.state.rect.contains(p) ? "\(Int(p.x)), \(Int(p.y)) px" : ""}
     func setTool(_ t:MacPaintTool){
         if t == .select || t == .lasso {selectionTool=t}
-        if t != tool{canvas.prepareForToolChange()};tool=t;updateToolButtons();updateStatus();window?.makeFirstResponder(canvas)
+        if t != tool{canvas.prepareForToolChange()};tool=t;canvas.needsDisplay=true;updateToolButtons();updateStatus();window?.makeFirstResponder(canvas)
     }
     func activateSelectionTool(){setTool(selectionTool)}
     private func updateToolButtons(){
@@ -357,7 +365,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         if !paintDocument.state.layers[paintDocument.state.activeIndex].visible { updateStatus(L("Слой скрыт. Включите его видимость в панели слоёв."));NSSound.beep();return false };return !isBusy
     }
     func setBrushSize(_ size:CGFloat){settings.size=size;sizeSlider.doubleValue=Double(size);sizeLabel.stringValue="\(Int(size)) px"}
-    func swapColors(){swap(&settings.color,&settings.secondary);refreshColors()}
+    func swapColors(){let primary=settings.color;settings.color=settings.secondary;settings.secondary=primary;refreshColors()}
     func chooseColor(secondary:Bool){
         colorTargetSecondary=secondary;let panel=NSColorPanel.shared
         let selected=secondary ? settings.secondary : settings.color
@@ -369,8 +377,10 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     @objc func brushChanged(_ sender:NSPopUpButton){settings.brush=BrushStyle.allCases[sender.indexOfSelectedItem];setTool(.brush)}
     @objc func sizeChanged(_ sender:NSSlider){setBrushSize(CGFloat(sender.integerValue))}
     @objc func opacityChanged(_ sender:NSSlider){settings.opacity=sender.doubleValue;opacityLabel.stringValue="\(Int(sender.doubleValue*100))%"}
-    @objc func outlineChanged(_ sender:NSPopUpButton){settings.outlineShape=sender.indexOfSelectedItem==0}
-    @objc func shapeFillChanged(_ sender:NSPopUpButton){settings.fillShape=sender.indexOfSelectedItem==1}
+    private func refreshShapeStyleButtons(){
+        outlineStyleButton?.update(applied:settings.outlineShape)
+        fillStyleButton?.update(applied:settings.fillShape)
+    }
     @objc func toleranceChanged(_ sender:NSPopUpButton){fillTolerance=[0,12,24,48,80][sender.indexOfSelectedItem]}
     @objc func fontChanged(_ sender:NSPopUpButton){fontFamily=sender.titleOfSelectedItem ?? "Helvetica";canvas.refreshTextSettings()}
     @objc func fontSizeChanged(_ sender:NSComboBox){fontSize=max(1,min(1000,CGFloat(Double(sender.stringValue) ?? 32)));canvas.refreshTextSettings()}
@@ -418,6 +428,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     func error(_ error:Error){let alert=UI.alert(error:error);alert.beginSheetModal(for:window!)}
     func windowShouldClose(_ sender:NSWindow)->Bool{canvas.finishEditing();discardConfirmedForClose=confirmDiscard();return discardConfirmedForClose}
     func windowWillClose(_ notification:Notification){recoveryWork?.cancel();try? FileManager.default.removeItem(at:Self.recoveryURL);NSApp.terminate(nil)}
+    func windowDidResignKey(_ notification:Notification){canvas.clearToolPreview()}
     func windowDidResize(_ notification:Notification){canvas.layoutCanvas(in:scroll.contentSize)}
     func validateMenuItem(_ item:NSMenuItem)->Bool{
         switch item.action {
