@@ -82,7 +82,8 @@ final class CanvasView: NSView {
         c.saveGState(); c.clip(to:r)
         checker(in:r, context:c)
         if cachedImage == nil { cachedImage = editor.paintDocument.state.composite().image() }
-        c.interpolationQuality = zoom >= 1 ? .none : .high
+        // Smooth normal-size Retina presentation; expose source pixels when zooming in.
+        c.interpolationQuality = zoom > 1 ? .none : .high
         if let img = cachedImage {
             c.saveGState(); c.translateBy(x:r.minX,y:r.maxY); c.scaleBy(x:zoom,y:-zoom)
             c.draw(img,in:editor.paintDocument.state.rect); c.restoreGState()
@@ -423,6 +424,12 @@ final class CanvasView: NSView {
         view.wantsLayer=true;view.layer?.borderWidth=2;view.layer?.borderColor=NSColor.controlAccentColor.cgColor
         view.alignment=editor.textAlignment;view.toolTip=L("Введите текст. ⌘Enter — применить, Esc — отменить.")
         addSubview(view);textEditor=view;window?.makeFirstResponder(view)
+        if let layout=view.layoutManager,let container=view.textContainer {
+            // Center the empty first line on the click, including font metrics and insets.
+            layout.ensureLayout(for:container)
+            let caretOffset=view.textContainerOrigin.y+layout.extraLineFragmentRect.midY
+            view.setFrameOrigin(CGPoint(x:view.frame.minX,y:view.frame.minY-caretOffset))
+        }
         editor.updateStatus(L("Текст: ⌘Enter — применить, Esc — отменить"))
     }
     func commitText() {
