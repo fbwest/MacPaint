@@ -1,4 +1,5 @@
 .build/
+# Local application bundles and release archives.
 dist/
 .swiftpm/
 .DS_Store

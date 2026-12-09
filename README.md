@@ -21,18 +21,18 @@ To switch, choose **View → Language** / **Вид → Язык** → **English*
 ### Features
 
 - Pencil, eraser, color picker, fill with tolerance, magnifier, and move tools; nine brushes, adjustable size and opacity, and graphics tablet pressure support.
-- 24 shapes with outlines and fills; hold Shift for straight lines, circles, and squares. Click to add polygon vertices and double-click to finish. For a curve, draw a line, then drag to bend it.
-- Text with system fonts, size, bold, italic, underline, alignment, and transparent or opaque backgrounds.
-- Rectangular and free-form selections, moving, resizing with handles, transparent selection using Color 2, and copying and pasting images through the clipboard.
-- Layers with visibility, opacity, ordering, renaming, duplication, merging, and deletion. Import images as separate layers or drag files onto the canvas.
+- Live brush and pencil previews show the current footprint, color, and opacity before drawing; the eraser shows its boundary. Hovering leaves the image and undo history unchanged.
+- 24 shapes with independently switchable outlines and fills; hold Shift for straight lines, circles, and squares. Click to add polygon vertices and double-click to finish. For a curve, draw a line, then drag to bend it.
+- Text with system fonts, size, bold, italic, underline, alignment, and transparent or opaque backgrounds. Edit directly on the canvas and drag the text box by its border before applying it.
+- Rectangular and free-form selections, moving, resizing with handles, transparent selection using Color 2, and copying and pasting images through the clipboard. The selection button remembers your last rectangular or free-form choice.
+- Layers with visibility, opacity, ordering, renaming, duplication, merging, and deletion. Thumbnails preserve the canvas proportions; the checkerboard appears only within the canvas to show transparency.
+- Import images as separate layers, drag files onto the canvas, or copy image files in Finder and paste with ⌘V. Finder paste reads the original image with its resolution, transparency, and EXIF orientation. Larger imports and pastes expand the canvas within the document size limits.
 - Cropping, image and canvas resizing, 90°/180° and custom rotation, flipping, skewing, color inversion, and grayscale.
 - Background removal using Apple Vision, processed locally on your Mac. Results depend on how clearly the subject stands out in the photo.
 - Undo/redo, unsaved-change prompts, and recovery after an unexpected shutdown.
 - Open image formats supported by macOS; export PNG, JPEG, TIFF, BMP, GIF, and HEIC. PNG/TIFF preserve transparency; JPEG/BMP/HEIC use a white background. GIF export produces a single frame.
 - Editable `.macpaint` projects preserve all layers, their visibility, order, and opacity. Printing and PDF output through the system print dialog.
 - Zoom from 10–3200%, rulers, a pixel grid at 400% and above, light/dark/system themes, and full screen.
-
-Legacy `.paintmac` projects from the first version can still be opened. New projects are saved as `.macpaint`.
 
 This is an independent implementation. Cloud Copilot, Cocreator, generative fill/erase, and Microsoft's `.paint` format are not implemented. `.macpaint` is a custom format and is not compatible with `.paint`. This is not an official port of Microsoft Paint or a bit-for-bit reproduction of its behavior.
 
@@ -96,6 +96,8 @@ Build outputs:
 - `dist/MacPaint.app` — the application; you can move it to Applications.
 - `dist/MacPaint-Apple-Silicon.zip` — the application archive.
 
+Builds stay in `dist/`, which is excluded from Git. After cloning the repository, run the build script to generate the app and archive locally.
+
 Distribution with a developer signature requires a Developer ID and Apple notarization.
 
 ### Sample project
@@ -110,19 +112,21 @@ Core checks run without a full Xcode or XCTest installation:
 zsh Scripts/check.sh
 ```
 
-Check the real application window, project saving, PNG export, undo/redo, clipboard operations, and zoom:
+The 32 core checks cover raster operations, brushes and hover stamps, shapes, layers, project files, undo/redo, six export formats, and localization. Clipboard checks cover original Finder file pixels and transparency, file URLs, bitmap/PNG data, and rejection of unreadable files.
+
+Check the real application window, project saving, PNG export, undo/redo, clipboard round-trips, pasting original Finder images, and zoom:
 
 ```sh
 dist/MacPaint.app/Contents/MacOS/MacPaint --smoke "$PWD/Verification/Smoke"
 ```
 
-Visual checks cover 9 main-window states, the export accessory for 6 formats at 3 widths in 2 themes, and 7 modal dialogs:
+Visual checks cover brush, pencil, and eraser previews, canvas orientation and transparency, source image reuse during scrolling and zooming, and inline text. They also cover 9 main-window states, long layer names in both themes, the export accessory for 6 formats at 3 widths in 2 themes, 7 modal dialogs in both themes, and primary/secondary color pickers:
 
 ```sh
 dist/MacPaint.app/Contents/MacOS/MacPaint --visual-checks "$PWD/Verification/Visual"
 ```
 
-These checks require a macOS graphical session. Screenshots and reports are saved in the specified `Verification` directories. Verification runs use a separate recovery folder and do not save window dimensions to user preferences.
+UI checks require a macOS graphical session. Keep MacPaint's window active during visual and language checks: hover previews are shown only in the active window. Clipboard, codec, and preference checks also need access to the corresponding macOS services. Screenshots and reports are saved in the specified `Verification` directories. Verification runs use a separate recovery folder and do not save window dimensions to user preferences.
 
 Measure live scrolling at 75%, 100%, and 400%, both during a paste and after applying it:
 
@@ -148,7 +152,8 @@ Language checks use a separate preferences store. `Scripts/check.sh` also verifi
 - `Resources` — application metadata and the original icon artwork.
 - `Scripts` — building, icon generation, and verification scripts.
 - `Samples` — the sample project and its export.
-- `docs/images` — README screenshots.
+- `docs/images` — current README screenshots in English and Russian.
+- `dist` — local application builds and ZIP archives, excluded from Git.
 
 ### Limits
 
@@ -179,18 +184,18 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 ### Возможности
 
 - Карандаш, ластик, пипетка, заливка с допуском, лупа, перемещение; девять кистей, размер и непрозрачность, давление графического планшета.
-- 24 фигуры, контур и заливка; Shift для прямых линий, кругов и квадратов. Многоугольник строится щелчками; двойной щелчок завершает его. Кривая: проведите линию, затем перетащите её изгиб.
-- Текст: системные шрифты, размер, жирный, курсив, подчёркивание, выравнивание и прозрачный/цветной фон.
-- Прямоугольное и произвольное выделение, перенос, масштабирование за маркеры, прозрачное выделение по цвету 2, копирование и вставка изображений из буфера обмена.
-- Слои: видимость, непрозрачность, порядок, переименование, дублирование, объединение, удаление. Импорт изображения отдельным слоем и перетаскивание файлов на холст.
+- Предпросмотр кисти и карандаша показывает размер, форму, цвет и непрозрачность отпечатка до рисования; ластик показывает границу стирания. Наведение не меняет рисунок и историю отмены.
+- 24 фигуры с независимым включением контура и заливки; Shift для прямых линий, кругов и квадратов. Многоугольник строится щелчками; двойной щелчок завершает его. Кривая: проведите линию, затем перетащите её изгиб.
+- Текст: системные шрифты, размер, жирный, курсив, подчёркивание, выравнивание и прозрачный/цветной фон. Редактирование прямо на холсте и перемещение текстового блока за рамку до применения.
+- Прямоугольное и произвольное выделение, перенос, масштабирование за маркеры, прозрачное выделение по цвету 2, копирование и вставка изображений из буфера обмена. Кнопка выделения запоминает последний выбранный режим: прямоугольный или произвольный.
+- Слои: видимость, непрозрачность, порядок, переименование, дублирование, объединение, удаление. Миниатюры сохраняют пропорции холста; шахматная подложка показывает прозрачность только в его границах.
+- Импорт изображения отдельным слоем, перетаскивание файлов на холст и вставка скопированных в Finder изображений через ⌘V. При вставке из Finder загружается исходное изображение с его разрешением, прозрачностью и ориентацией EXIF. Если импортируемое или вставляемое изображение больше холста, холст расширяется в пределах ограничений документа.
 - Обрезка, изменение размера изображения или холста, повороты на 90°/180° и произвольный угол, отражение, наклон, инверсия и оттенки серого.
 - Удаление фона через Apple Vision, локально на Mac. Результат зависит от того, насколько хорошо на фотографии различим объект.
 - Отмена/повтор, предупреждение о несохранённых изменениях и резервное восстановление после аварийного завершения.
 - Открытие форматов изображений, поддерживаемых macOS; экспорт PNG, JPEG, TIFF, BMP, GIF, HEIC. PNG/TIFF сохраняют прозрачность; JPEG/BMP/HEIC получают белую подложку. GIF экспортируется одним кадром.
 - Редактируемые проекты `.macpaint` сохраняют все слои, их видимость, порядок и непрозрачность. Печать и PDF через системный диалог печати.
 - Масштаб 10–3200%, линейки, пиксельная сетка от 400%, светлая/тёмная/системная тема, полный экран.
-
-Старые проекты `.paintmac` первой версии продолжают открываться. Новые проекты сохраняются как `.macpaint`.
 
 Это независимая реализация. Облачные Copilot, Cocreator, генеративная заливка/стирание и формат Microsoft `.paint` не реализованы. `.macpaint` — собственный формат, он не совместим с `.paint`. Это не официальный перенос Microsoft Paint и не полное побитовое воспроизведение его поведения.
 
@@ -254,6 +259,8 @@ open dist/MacPaint.app
 - `dist/MacPaint.app` — приложение; его можно перенести в «Программы».
 - `dist/MacPaint-Apple-Silicon.zip` — архив приложения.
 
+Сборки остаются в `dist/`, который исключён из Git. После клонирования репозитория запустите скрипт сборки, чтобы создать приложение и архив локально.
+
 Для распространения с подписью разработчика нужны Developer ID и нотариализация Apple.
 
 ### Пример проекта
@@ -268,19 +275,21 @@ open dist/MacPaint.app
 zsh Scripts/check.sh
 ```
 
-Проверка настоящего окна, сохранения проекта, экспорта PNG, отмены/повтора, буфера обмена и масштаба:
+32 проверки ядра охватывают растровые операции, кисти и отпечатки предпросмотра, фигуры, слои, проекты, отмену/повтор, шесть форматов экспорта и локализацию. Проверки буфера обмена охватывают исходные пиксели и прозрачность файлов из Finder, файловые URL, растровые данные/PNG и отклонение нечитаемых файлов.
+
+Проверка настоящего окна, сохранения проекта, экспорта PNG, отмены/повтора, копирования и вставки через буфер обмена, вставки исходных изображений из Finder и масштаба:
 
 ```sh
 dist/MacPaint.app/Contents/MacOS/MacPaint --smoke "$PWD/Verification/Smoke"
 ```
 
-Визуальные проверки охватывают 9 состояний главного окна, строку экспорта для 6 форматов в 3 размерах и 2 темах, а также 7 модальных диалогов:
+Визуальные проверки охватывают предпросмотр кисти, карандаша и ластика, ориентацию и прозрачность холста, повторное использование исходного изображения при прокрутке и масштабировании, а также текст на холсте. Дополнительно проверяются 9 состояний главного окна, длинные имена слоёв в обеих темах, строка экспорта для 6 форматов в 3 размерах и 2 темах, 7 модальных диалогов в обеих темах и выбор основного и дополнительного цветов:
 
 ```sh
 dist/MacPaint.app/Contents/MacOS/MacPaint --visual-checks "$PWD/Verification/Visual"
 ```
 
-Для этих проверок нужна графическая сессия macOS. Снимки и протокол сохраняются в указанных каталогах `Verification`. Проверочные запуски используют отдельную папку восстановления и не сохраняют размеры окна в пользовательские настройки.
+Для проверок интерфейса нужна графическая сессия macOS. Во время визуальных и языковых проверок окно MacPaint должно оставаться активным: предпросмотр при наведении отображается только в активном окне. Проверкам буфера обмена, кодеков и настроек также нужен доступ к соответствующим службам macOS. Снимки и протокол сохраняются в указанных каталогах `Verification`. Проверочные запуски используют отдельную папку восстановления и не сохраняют размеры окна в пользовательские настройки.
 
 Проверка прокрутки настоящего окна при 75%, 100% и 400%, во время вставки и после её применения:
 
@@ -306,7 +315,8 @@ dist/MacPaint.app/Contents/MacOS/MacPaint --localization-checks "$PWD/Verificati
 - `Resources` — настройки приложения и исходник иконки.
 - `Scripts` — сборка, создание иконок и запуск проверок.
 - `Samples` — пример проекта и его экспорт.
-- `docs/images` — изображения для README.
+- `docs/images` — актуальные скриншоты для README на русском и английском.
+- `dist` — локальные сборки приложения и ZIP-архивы, исключённые из Git.
 
 ### Ограничения
 
