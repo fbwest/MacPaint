@@ -79,8 +79,10 @@ extension EditorController {
     @objc func cutAction(_ sender:Any?){if let text=window?.firstResponder as? NSTextView{text.cut(sender)}else{canvas.cutSelection()}}
     @objc func pasteAction(_ sender:Any?){
         if let text=window?.firstResponder as? NSTextView{text.pasteAsPlainText(sender);return}
-        guard let image=NSImage(pasteboard:NSPasteboard.general),let cg=image.cgImage(forProposedRect:nil,context:nil,hints:nil) else{updateStatus(L("В буфере обмена нет изображения"));return}
-        do{let raster=try Raster(cgImage:cg);expandForImport(raster);canvas.paste(raster)}catch{self.error(error)}
+        do{
+            guard let raster=try Raster(pasteboard:NSPasteboard.general) else{updateStatus(L("В буфере обмена нет изображения"));return}
+            expandForImport(raster);canvas.paste(raster)
+        }catch{self.error(error)}
     }
     @objc func deleteAction(_ sender:Any?){canvas.deleteSelection()}
     @objc func selectAllAction(_ sender:Any?){if let text=window?.firstResponder as? NSTextView{text.selectAll(sender)}else{activateSelectionTool();canvas.selectAll()}}

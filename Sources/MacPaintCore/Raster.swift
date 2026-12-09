@@ -68,6 +68,19 @@ public struct Raster {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw RasterError.unreadableImage }
         try self.init(cgImage: image)
     }
+    public init?(pasteboard: NSPasteboard) throws {
+        // Finder supplies a file URL alongside an image of the file's icon.
+        // Read the original file first, preserving its pixels and EXIF orientation.
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
+                                            options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           let url = urls.first {
+            try self.init(contentsOf: url)
+            return
+        }
+        guard let image = NSImage(pasteboard: pasteboard),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        try self.init(cgImage: cgImage)
+    }
     public func image() -> CGImage {
         let data = Data(bytes) as CFData
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,

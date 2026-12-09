@@ -305,15 +305,20 @@ final class TopStackView:NSStackView {
 final class ThumbnailView:NSView {
     var raster:Raster?
     override func draw(_ dirtyRect:NSRect){
-        NSColor.white.setFill();bounds.fill()
+        guard let raster,bounds.width>0,bounds.height>0,
+              let context=NSGraphicsContext.current?.cgContext else{return}
+        let ratio=min(bounds.width/CGFloat(raster.width),bounds.height/CGFloat(raster.height))
+        let size=CGSize(width:CGFloat(raster.width)*ratio,height:CGFloat(raster.height)*ratio)
+        let rect=CGRect(x:bounds.midX-size.width/2,y:bounds.midY-size.height/2,width:size.width,height:size.height)
+        // Padding around the fitted canvas belongs to the row, not to the layer's transparency.
+        context.saveGState();defer{context.restoreGState()}
+        context.clip(to:rect)
+        NSColor.white.setFill();rect.fill()
         NSColor(calibratedWhite:0.86,alpha:1).setFill()
-        for y in 0..<8 {for x in 0..<12 where (x+y)%2==0{CGRect(x:CGFloat(x)*6,y:CGFloat(y)*6,width:6,height:6).fill()}}
-        if let raster{
-            let ratio=min(bounds.width/CGFloat(raster.width),bounds.height/CGFloat(raster.height))
-            let size=CGSize(width:CGFloat(raster.width)*ratio,height:CGFloat(raster.height)*ratio)
-            raster.nsImage().draw(in:CGRect(x:(bounds.width-size.width)/2,y:(bounds.height-size.height)/2,width:size.width,height:size.height))
-        }
-        NSColor.separatorColor.setStroke();NSBezierPath(rect:bounds.insetBy(dx:0.5,dy:0.5)).stroke()
+        for y in 0..<Int(ceil(rect.height/6)) {for x in 0..<Int(ceil(rect.width/6)) where (x+y)%2==0{CGRect(x:rect.minX+CGFloat(x)*6,y:rect.minY+CGFloat(y)*6,width:6,height:6).fill()}}
+        raster.nsImage().draw(in:rect)
+        let border=NSBezierPath(rect:rect.insetBy(dx:min(0.5,rect.width/2),dy:min(0.5,rect.height/2)))
+        NSColor.separatorColor.setStroke();border.stroke()
     }
 }
 

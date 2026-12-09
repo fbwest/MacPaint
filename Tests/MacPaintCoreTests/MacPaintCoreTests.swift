@@ -44,6 +44,53 @@ final class MacPaintCoreTests {
         let loaded=try Raster(contentsOf:url)
         XCTAssertEqual(loaded.bytes,image.bytes)
     }
+    func testFinderClipboardLoadsFileInsteadOfIcon()throws{
+        let pasteboard=NSPasteboard.withUniqueName()
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+" Картинка с пробелами.png")
+        defer{pasteboard.releaseGlobally();try? FileManager.default.removeItem(at:url)}
+        var image=fixture();image.setPixel(x:1,y:0,Pixel(64,128,192,128));image.setPixel(x:1,y:1,.clear)
+        try image.encoded(type:"png").write(to:url)
+        let item=NSPasteboardItem(),icon=Raster(width:32,height:32,fill:Pixel(90,90,90))
+        let iconData=try XCTUnwrap(icon.nsImage().tiffRepresentation)
+        XCTAssertTrue(item.setString(url.absoluteString,forType:.fileURL))
+        XCTAssertTrue(item.setData(iconData,forType:.tiff))
+        XCTAssertTrue(pasteboard.writeObjects([item]))
+        let loaded=try XCTUnwrap(Raster(pasteboard:pasteboard))
+        XCTAssertEqual(loaded.width,image.width);XCTAssertEqual(loaded.height,image.height)
+        XCTAssertEqual(loaded.bytes,image.bytes)
+        // File URLs without any bitmap representation must work too.
+        pasteboard.clearContents();XCTAssertTrue(pasteboard.writeObjects([url as NSURL]))
+        XCTAssertEqual(try XCTUnwrap(Raster(pasteboard:pasteboard)).bytes,image.bytes)
+    }
+    func testClipboardStillReadsImageData()throws{
+        let pasteboard=NSPasteboard.withUniqueName()
+        defer{pasteboard.releaseGlobally()}
+        let image=fixture()
+        XCTAssertTrue(pasteboard.writeObjects([image.nsImage()]))
+        XCTAssertEqual(try XCTUnwrap(Raster(pasteboard:pasteboard)).bytes,image.bytes)
+        pasteboard.clearContents()
+        let item=NSPasteboardItem()
+        let png=try image.encoded(type:"png")
+        XCTAssertTrue(item.setData(png,forType:.png))
+        XCTAssertTrue(pasteboard.writeObjects([item]))
+        XCTAssertEqual(try XCTUnwrap(Raster(pasteboard:pasteboard)).bytes,image.bytes)
+        pasteboard.clearContents()
+        let empty=try Raster(pasteboard:pasteboard)
+        XCTAssertTrue(empty==nil)
+    }
+    func testUnreadableClipboardFileDoesNotPasteItsIcon()throws{
+        let pasteboard=NSPasteboard.withUniqueName()
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".png")
+        defer{pasteboard.releaseGlobally();try? FileManager.default.removeItem(at:url)}
+        let item=NSPasteboardItem()
+        let iconData=try XCTUnwrap(fixture().nsImage().tiffRepresentation)
+        XCTAssertTrue(item.setString(url.absoluteString,forType:.fileURL))
+        XCTAssertTrue(item.setData(iconData,forType:.tiff))
+        XCTAssertTrue(pasteboard.writeObjects([item]))
+        XCTAssertThrowsError(try Raster(pasteboard:pasteboard))
+        try Data("Not an image".utf8).write(to:url)
+        XCTAssertThrowsError(try Raster(pasteboard:pasteboard))
+    }
     func testSupportedExportsAreDecodable()throws{
         for type in ["png","jpg","tiff","bmp","gif","heic"]{
             let image=Raster(width:20,height:20,fill:Pixel(230,40,90,128))
@@ -280,6 +327,9 @@ let checks=MacPaintCoreTests()
 let cases:[(String,()throws->Void)]=[
     ("CGImage orientation and alpha",checks.testCGImageRoundTripPreservesTopLeftAndAlpha),
     ("PNG file orientation",checks.testPNGAndFileImportPreserveOrientation),
+    ("Finder clipboard: original file pixels, alpha and file URLs",checks.testFinderClipboardLoadsFileInsteadOfIcon),
+    ("Clipboard bitmap, PNG and empty data",checks.testClipboardStillReadsImageData),
+    ("Unreadable clipboard files never fall back to icons",checks.testUnreadableClipboardFileDoesNotPasteItsIcon),
     ("6 image export formats",checks.testSupportedExportsAreDecodable),
     ("JPEG white matte",checks.testJPEGHasWhiteMatte),
     ("Compositing coordinates",checks.testCompositeUsesTopLeftCoordinates),
