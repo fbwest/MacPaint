@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import MacPaintCore
 
 final class CanvasView: NSView {
@@ -8,9 +9,14 @@ final class CanvasView: NSView {
     var showRulers = false
     var canvasOrigin = CGPoint(x: 48, y: 48)
     var cachedImage: CGImage?
+    let presentation = CanvasPresentation()
+    private let overlay = CanvasOverlayView()
+    private var clipObserver: NSObjectProtocol?
+    private weak var observedClip: NSClipView?
     var selection: CGRect?
     var selectionPath: CGPath?
-    var floating: Raster?
+    var floating: Raster? { didSet { cachedFloatingImage = nil } }
+    private(set) var cachedFloatingImage: CGImage?
     private var start = CGPoint.zero
     private var last = CGPoint.zero
     private var current = CGPoint.zero
@@ -34,7 +40,43 @@ final class CanvasView: NSView {
     private var curveControl: CGPoint?
     private var resizeHandle: Int?
     private var resizeOriginal: Raster?
+    override init(frame:NSRect) {
+        super.init(frame:frame)
+        wantsLayer=true;layerContentsRedrawPolicy = .onSetNeedsDisplay
+        overlay.canvas=self;overlay.wantsLayer=true;overlay.layerContentsRedrawPolicy = .onSetNeedsDisplay
+        addSubview(overlay)
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    deinit { if let clipObserver { NotificationCenter.default.removeObserver(clipObserver) } }
+    override var wantsUpdateLayer:Bool { true }
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        let clip=enclosingScrollView?.contentView
+        guard clip !== observedClip else { return }
+        if let clipObserver { NotificationCenter.default.removeObserver(clipObserver) }
+        observedClip=clip
+        clip?.postsBoundsChangedNotifications=true
+        clipObserver=clip.map { NotificationCenter.default.addObserver(forName:NSView.boundsDidChangeNotification,object:$0,queue:nil) { [weak self] _ in self?.updateViewport() } }
+    }
+    override func updateLayer() {
+        guard let editor,let layer else { return }
+        if cachedImage == nil { cachedImage=editor.paintDocument.state.composite().image() }
+        if cachedFloatingImage == nil { cachedFloatingImage=floating?.image() }
+        presentation.update(in:layer,rect:imageRect,viewport:visibleRect,zoom:zoom,scale:window?.backingScaleFactor ?? 1,
+                            dark:effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua,
+                            composite:cachedImage,selectionImage:cachedFloatingImage,selection:selection)
+        updateViewport()
+    }
+    private func updateViewport() {
+        let visible=visibleRect
+        guard !visible.isEmpty else { return }
+        presentation.updateViewport(rect:imageRect,viewport:visible,scale:window?.backingScaleFactor ?? 1)
+        if overlay.frame != visible { overlay.frame=visible;overlay.setBoundsOrigin(visible.origin) }
+        overlay.isHidden=selection == nil && polygonPoints.isEmpty && !showGrid && !showRulers && hoverLocationInWindow == nil
+        if !overlay.isHidden { overlay.needsDisplay=true }
+    }
     override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var imageRect: CGRect {
@@ -46,8 +88,10 @@ final class CanvasView: NSView {
         guard let state = editor?.paintDocument.state else { return }
         let w = CGFloat(state.width)*zoom, h = CGFloat(state.height)*zoom
         let extent = CGSize(width: max(viewport.width, w+96), height: max(viewport.height, h+96))
-        setFrameSize(extent)
-        canvasOrigin = CGPoint(x: max(48,(extent.width-w)/2), y: max(48,(extent.height-h)/2))
+        let origin = CGPoint(x: max(48,(extent.width-w)/2), y: max(48,(extent.height-h)/2))
+        guard frame.size != extent || canvasOrigin != origin else { return }
+        if frame.size != extent { setFrameSize(extent) }
+        canvasOrigin = origin
         needsDisplay = true
     }
     func point(_ event: NSEvent) -> CGPoint {
@@ -67,6 +111,8 @@ final class CanvasView: NSView {
     private func dragRect(_ a: CGPoint, _ b: CGPoint) -> CGRect {
         CGRect(x:min(a.x,b.x),y:min(a.y,b.y),width:max(1,abs(b.x-a.x)),height:max(1,abs(b.y-a.y)))
     }
+    // Software fallback for AppKit bitmap capture. On screen, updateLayer()
+    // supplies image layers and only the viewport overlay uses draw(_:).
     override func draw(_ dirtyRect: NSRect) {
         guard let editor else { return }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua,.aqua]) == .darkAqua
@@ -80,19 +126,32 @@ final class CanvasView: NSView {
         NSGraphicsContext.restoreGraphicsState()
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         c.saveGState(); c.clip(to:r)
-        checker(in:r, context:c)
+        checker(in:r, dirtyRect:dirtyRect, context:c)
         if cachedImage == nil { cachedImage = editor.paintDocument.state.composite().image() }
         // Smooth normal-size Retina presentation; expose source pixels when zooming in.
-        c.interpolationQuality = zoom > 1 ? .none : .high
         if let img = cachedImage {
-            c.saveGState(); c.translateBy(x:r.minX,y:r.maxY); c.scaleBy(x:zoom,y:-zoom)
-            c.draw(img,in:editor.paintDocument.state.rect); c.restoreGState()
+            c.interpolationQuality=zoom > 1 ? .none : .high
+            c.saveGState();c.translateBy(x:r.minX,y:r.maxY);c.scaleBy(x:1,y:-1)
+            c.draw(img,in:CGRect(origin:.zero,size:r.size));c.restoreGState()
         }
         if let floating, let selection {
-            c.saveGState(); c.translateBy(x:canvasOrigin.x+selection.minX*zoom,y:canvasOrigin.y+selection.maxY*zoom)
-            c.scaleBy(x:zoom,y:-zoom)
-            c.draw(floating.image(),in:CGRect(x:0,y:0,width:selection.width,height:selection.height)); c.restoreGState()
+            // Panning and moving a selection do not change its pixels. Keep the
+            // immutable image (and its copied pixel data) until the raster changes.
+            if cachedFloatingImage == nil { cachedFloatingImage = floating.image() }
+            if let image = cachedFloatingImage {
+                let destination=CGRect(x:canvasOrigin.x+selection.minX*zoom,y:canvasOrigin.y+selection.minY*zoom,width:selection.width*zoom,height:selection.height*zoom)
+                c.saveGState();c.translateBy(x:destination.minX,y:destination.maxY);c.scaleBy(x:1,y:-1)
+                c.draw(image,in:CGRect(origin:.zero,size:destination.size));c.restoreGState()
+            }
         }
+        c.restoreGState()
+        c.setStrokeColor(NSColor.black.withAlphaComponent(0.16).cgColor);c.setLineWidth(1);c.stroke(r.insetBy(dx:-0.5,dy:-0.5))
+        drawOverlays(dirtyRect,context:c)
+    }
+    func drawOverlays(_ dirtyRect:NSRect,context c:CGContext) {
+        guard let editor else { return }
+        let r=imageRect
+        c.saveGState();c.clip(to:r)
         if showGrid && zoom >= 4 {
             c.setStrokeColor(NSColor.gray.withAlphaComponent(0.28).cgColor); c.setLineWidth(0.5)
             let visible = dirtyRect.intersection(r)
@@ -103,7 +162,6 @@ final class CanvasView: NSView {
             c.strokePath()
         }
         c.restoreGState()
-        c.setStrokeColor(NSColor.black.withAlphaComponent(0.16).cgColor); c.setLineWidth(1); c.stroke(r.insetBy(dx:-0.5,dy:-0.5))
         if let selection {
             c.saveGState(); c.translateBy(x:canvasOrigin.x,y:canvasOrigin.y); c.scaleBy(x:zoom,y:zoom)
             let p = selectionPath ?? CGPath(rect:selection,transform:nil)
@@ -165,14 +223,15 @@ final class CanvasView: NSView {
     func clearToolPreview() {
         hoverLocationInWindow=nil;spaceDown=false;needsDisplay=true
     }
-    private func checker(in r: CGRect, context c: CGContext) {
-        c.setFillColor(NSColor.white.cgColor);c.fill(r)
+    private func checker(in r: CGRect, dirtyRect: CGRect, context c: CGContext) {
+        // AppKit also draws outside visibleRect to prepare responsive scrolling.
+        let dirty = dirtyRect.intersection(r)
+        guard !dirty.isEmpty else { return }
+        c.setFillColor(NSColor.white.cgColor);c.fill(dirty)
         c.setFillColor(NSColor(calibratedWhite:0.87,alpha:1).cgColor)
         let tile: CGFloat = 10
-        let visible = visibleRect.intersection(r)
-        guard !visible.isEmpty else { return }
-        let x0 = max(0,Int((visible.minX-r.minX)/tile)), x1 = Int((visible.maxX-r.minX)/tile)+1
-        let y0 = max(0,Int((visible.minY-r.minY)/tile)), y1 = Int((visible.maxY-r.minY)/tile)+1
+        let x0 = max(0,Int((dirty.minX-r.minX)/tile)), x1 = Int((dirty.maxX-r.minX)/tile)
+        let y0 = max(0,Int((dirty.minY-r.minY)/tile)), y1 = Int((dirty.maxY-r.minY)/tile)
         for y in y0...y1 { for x in x0...x1 where (x+y)%2==0 { c.fill(CGRect(x:r.minX+CGFloat(x)*tile,y:r.minY+CGFloat(y)*tile,width:tile,height:tile)) } }
     }
     private func drawRulers() {

@@ -42,6 +42,14 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
                 do { try VisualVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil) }
                 catch { fputs("Visual verification failed: \(error)\n",stderr);exit(1) }
             }
+        } else if let index=CommandLine.arguments.firstIndex(of:"--scroll-checks"),CommandLine.arguments.count>index+1 {
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.7) { [weak self] in
+                guard let self else{return}
+                let imageIndex=CommandLine.arguments.firstIndex(of:"--scroll-image")
+                let image=imageIndex.flatMap { CommandLine.arguments.count>$0+1 ? URL(fileURLWithPath:CommandLine.arguments[$0+1]) : nil }
+                do {try ScrollVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true),imageURL:image)}
+                catch {fputs("Scroll verification failed: \(error)\n",stderr);exit(1)}
+            }
         } else if CommandLine.arguments.contains("--smoke") { runSmoke() }
     }
     private func buildMenus(){

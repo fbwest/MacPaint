@@ -7,9 +7,11 @@ enum VisualVerification {
     static func run(editor:EditorController,folder:URL)throws {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         try verifyToolPreview(editor:editor,folder:folder)
+        try verifyCanvasScrolling(editor:editor)
         editor.replaceDocument(DemoArtwork.make())
         let window=editor.window!
         var report=["PASS tool previews: color/size/opacity, pencil, eraser, zoom, hover exit, modifiers and document integrity"]
+        report.append("PASS native canvas: image orientation, checker anchoring, no image uploads while scrolling/zooming, viewport overlay, inline text, edit/cancel and unchanged layout")
         let cases:[(String,NSSize,Bool,MacPaintTool,Bool,Bool)]=[
             ("main-light",NSSize(width:1340,height:860),false,.brush,true,false),
             ("minimum-light",NSSize(width:1024,height:612),false,.brush,true,false),
@@ -211,6 +213,67 @@ enum VisualVerification {
         editor.undoAction(nil)
         try require(editor.paintDocument.state.layers[0].raster.bytes==original,"undo did not restore eraser stroke")
         canvas.clearToolPreview();editor.settings=DrawingSettings();editor.paintDocument.markSaved();editor.recoveryWork?.cancel()
+    }
+    private static func verifyCanvasScrolling(editor:EditorController)throws {
+        func require(_ value:Bool,_ message:String)throws {if !value{throw Failure.layout("Canvas scrolling: "+message)}}
+        let canvas=editor.canvas,clip=editor.scroll.contentView
+        editor.replaceDocument(MacPaintState(width:2400,height:1350,transparent:true));editor.setTool(.select);editor.setZoom(1)
+        func snapshot(_ rect:CGRect)throws->Raster {
+            canvas.updateLayer();editor.window?.displayIfNeeded()
+            guard let layer=canvas.layer else{throw RasterError.encodingFailed}
+            var raster=Raster(width:Int(rect.width),height:Int(rect.height))
+            raster.withContext { c in
+                c.translateBy(x:-rect.minX,y:-rect.minY);layer.render(in:c)
+            }
+            return raster
+        }
+        let region=CGRect(x:1500,y:900,width:120,height:100)
+        clip.scroll(to:region.origin);editor.scroll.reflectScrolledClipView(clip)
+        let checker=try snapshot(region)
+        try require(checker.pixel(x:5,y:5) != checker.pixel(x:15,y:5),"native checker is missing")
+        clip.scroll(to:CGPoint(x:clip.bounds.minX-20,y:clip.bounds.minY-20));editor.scroll.reflectScrolledClipView(clip)
+        try require(try snapshot(region).bytes==checker.bytes,"checker moved relative to document pixels")
+
+        var source=Raster(width:400,height:300)
+        source.withContext { c in
+            c.setFillColor(NSColor.red.cgColor);c.fill(CGRect(x:0,y:0,width:200,height:150))
+            c.setFillColor(NSColor.green.cgColor);c.fill(CGRect(x:200,y:0,width:200,height:150))
+            c.setFillColor(NSColor.blue.cgColor);c.fill(CGRect(x:0,y:150,width:200,height:150))
+        }
+        canvas.paste(source);canvas.selection=CGRect(x:1500,y:850,width:400,height:300)
+        let rect=CGRect(x:canvas.canvasOrigin.x+1500,y:canvas.canvasOrigin.y+850,width:400,height:300)
+        let pasted=try snapshot(rect)
+        try require(pasted.pixel(x:30,y:30)==Pixel(color:.red) &&
+                    pasted.pixel(x:250,y:30)==Pixel(color:.green) &&
+                    pasted.pixel(x:30,y:220)==Pixel(color:.blue),"native image orientation/position: top=\(pasted.pixel(x:30,y:30)), right=\(pasted.pixel(x:250,y:30)), bottom=\(pasted.pixel(x:30,y:220))")
+        guard let cached=canvas.cachedFloatingImage else{throw Failure.layout("Missing floating image cache")}
+        let updates=canvas.presentation.imageUpdates
+        for offset in 0..<32 {
+            clip.scroll(to:CGPoint(x:1000+offset*4,y:650+offset*2));editor.scroll.reflectScrolledClipView(clip)
+            canvas.updateLayer()
+        }
+        try require(canvas.presentation.imageUpdates==updates,"scrolling resubmitted image pixels")
+        for zoom:CGFloat in [0.75,1,4,32] {editor.setZoom(zoom);canvas.updateLayer()}
+        try require(canvas.presentation.imageUpdates==updates,"zooming resubmitted image pixels")
+        try require(canvas.layer?.contents == nil && canvas.subviews[0].frame.size==canvas.visibleRect.size,"canvas allocated a full zoomed bitmap")
+        editor.setZoom(1)
+        canvas.selection=canvas.selection?.offsetBy(dx:1,dy:1);canvas.updateLayer()
+        try require(canvas.cachedFloatingImage === cached,"moving a selection rebuilt its pixel data")
+        canvas.floating?.setPixel(x:30,y:30,Pixel(255,255,255));canvas.updateLayer()
+        try require(canvas.cachedFloatingImage !== cached && canvas.presentation.imageUpdates==updates+1,"edited selection did not update its image")
+        canvas.needsDisplay=false;canvas.layoutCanvas(in:editor.scroll.contentSize)
+        try require(!canvas.needsDisplay,"unchanged layout invalidated the canvas")
+        canvas.cancelSelection();canvas.updateLayer()
+        try require(canvas.cachedFloatingImage == nil && canvas.presentation.floating.contents == nil,"canceled selection retained its image")
+        editor.setTool(.text);editor.textOpaque=true;editor.settings.secondary = .yellow
+        canvas.addText(at:CGPoint(x:clip.bounds.minX-canvas.canvasOrigin.x+60,y:clip.bounds.minY-canvas.canvasOrigin.y+60))
+        guard let text=canvas.subviews.compactMap({$0 as? NSTextView}).first else{throw Failure.layout("Missing inline text editor")}
+        text.string="Layer order";text.displayIfNeeded()
+        let textSnapshot=try snapshot(text.frame)
+        let background=textSnapshot.pixel(x:textSnapshot.width-12,y:textSnapshot.height-12)
+        try require(background.r>200 && background.g>200 && background.b<20,"inline text is hidden behind image layers")
+        canvas.cancelSelection();editor.textOpaque=false;editor.settings.secondary = .white;editor.setTool(.select)
+        editor.paintDocument.markSaved();editor.recoveryWork?.cancel()
     }
     static func capture(_ view:NSView,to url:URL)throws {
         view.displayIfNeeded()

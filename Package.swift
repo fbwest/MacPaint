@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(name: "MacPaintCore", resources: [.process("Resources")]),
         .executableTarget(name: "MacPaint", dependencies: ["MacPaintCore"],
-                          linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Vision")]),
+                          linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("QuartzCore"), .linkedFramework("Vision")]),
         // Runs with Command Line Tools alone; a full Xcode/XCTest installation isn't required.
         .executableTarget(name: "MacPaintCoreChecks", dependencies: ["MacPaintCore"], path: "Tests/MacPaintCoreTests")
     ]

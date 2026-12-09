@@ -124,6 +124,14 @@ dist/MacPaint.app/Contents/MacOS/MacPaint --visual-checks "$PWD/Verification/Vis
 
 These checks require a macOS graphical session. Screenshots and reports are saved in the specified `Verification` directories. Verification runs use a separate recovery folder and do not save window dimensions to user preferences.
 
+Measure live scrolling at 75%, 100%, and 400%, both during a paste and after applying it:
+
+```sh
+dist/MacPaint.app/Contents/MacOS/MacPaint --scroll-checks "$PWD/Verification/Scroll" --scroll-image /path/to/image.png
+```
+
+Omit `--scroll-image` to use the sample artwork at 2400 × 1350. The report and per-frame CSV record display-link callback intervals and source image updates. These intervals measure window responsiveness, not GPU presentation timestamps. The canvas uses Core Animation image layers; scrolling and zooming preserve their original pixel contents.
+
 Language checks cover automatic selection, menu switching without losing the document, selection, or pending text, and all visual checks in both English and Russian:
 
 ```sh
@@ -273,6 +281,14 @@ dist/MacPaint.app/Contents/MacOS/MacPaint --visual-checks "$PWD/Verification/Vis
 ```
 
 Для этих проверок нужна графическая сессия macOS. Снимки и протокол сохраняются в указанных каталогах `Verification`. Проверочные запуски используют отдельную папку восстановления и не сохраняют размеры окна в пользовательские настройки.
+
+Проверка прокрутки настоящего окна при 75%, 100% и 400%, во время вставки и после её применения:
+
+```sh
+dist/MacPaint.app/Contents/MacOS/MacPaint --scroll-checks "$PWD/Verification/Scroll" --scroll-image /путь/к/изображению.png
+```
+
+Без `--scroll-image` используется пример размером 2400 × 1350. Протокол и CSV по кадрам содержат интервалы вызовов display link и число обновлений исходного изображения. Интервалы показывают отзывчивость окна, а не время фактического показа кадра GPU. Холст использует слои Core Animation: прокрутка и масштабирование сохраняют исходные пиксели в слоях.
 
 Проверка языков: автоматический выбор, переключение через меню без потери документа, выделения и текста, а также все визуальные проверки на русском и английском:
 

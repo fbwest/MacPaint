@@ -3,7 +3,7 @@ import MacPaintCore
 
 enum AppRunMode {
     static var isVerification: Bool {
-        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks") || CommandLine.arguments.contains("--localization-checks")
+        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks") || CommandLine.arguments.contains("--localization-checks") || CommandLine.arguments.contains("--scroll-checks")
     }
 }
 
@@ -319,5 +319,10 @@ final class ThumbnailView:NSView {
 
 final class CanvasScrollView:NSScrollView {
     var onResize:(()->Void)?
-    override func layout(){super.layout();onResize?()}
+    private var previousContentSize=CGSize.zero
+    override func layout(){
+        super.layout()
+        guard contentSize != previousContentSize else { return }
+        previousContentSize=contentSize;onResize?()
+    }
 }
