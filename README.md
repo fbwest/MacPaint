@@ -1,6 +1,6 @@
-![MacPaint in English: drawing tools, canvas, and layers](docs/images/macpaint-en.png)
+![MacPaint in English: Magic tools, canvas, and layers](docs/images/macpaint-en.png)
 
-# MacPaint
+# MacPaint 1.3
 
 [English](#english) · [Русский](#русский)
 
@@ -10,7 +10,13 @@ A native raster image editor for **macOS 14+ and Apple Silicon (M1 and later)**,
 
 I got tired of not having a "simple" Paint app for Mac (or maybe I just haven't found one yet =).
 
-Built with Swift and AppKit. Runs locally, without Electron or third-party packages.
+Built with Swift and AppKit, without Electron or third-party packages. Editing, segmentation, and text recognition run locally. Optional Image Playground generation uses the system interface and may use Apple's cloud.
+
+### New in 1.3
+
+The Magic tools add local object selection, background editing, soft masks, and text recognition. Smart Box and Smart Brush are available on macOS 27+; supported systems can also create a layer through Image Playground.
+
+[Download MacPaint 1.3 for Apple Silicon](https://github.com/fbwest/MacPaint/releases/download/v1.3/MacPaint-Apple-Silicon.zip).
 
 ### Interface language
 
@@ -28,7 +34,11 @@ To switch, choose **View → Language** / **Вид → Язык** → **English*
 - Layers with visibility, opacity, ordering, renaming, duplication, merging, and deletion. Thumbnails preserve the canvas proportions; the checkerboard appears only within the canvas to show transparency.
 - Import images as separate layers, drag files onto the canvas, or copy image files in Finder and paste with ⌘V. Finder paste reads the original image with its resolution, transparency, and EXIF orientation. Larger imports and pastes expand the canvas within the document size limits.
 - Cropping, image and canvas resizing, 90°/180° and custom rotation, flipping, skewing, color inversion, and grayscale.
-- Background removal using Apple Vision, processed locally on your Mac. Results depend on how clearly the subject stands out in the photo.
+- A **Magic** ribbon group between Image and Tools, plus a Magic menu. Remove Background and Select Object have labeled buttons; Object to New Layer and Recognize Text have quick buttons. More opens all 13 actions.
+- Local Apple Vision subject selection and background removal, a connected-color Magic Wand with tolerance, and soft selection masks that preserve feathered edges. Shift adds to a selection; Option excludes. Press V to move the result, or copy it to a new layer.
+- Smart Box and Smart Brush on macOS 27+ select from a rectangle or a scribble; Select Object supports iterative include/exclude clicks. The system downloads Apple's segmentation model on first use. macOS 14–26 uses foreground-instance selection for object clicks.
+- Preview background removal, blur, a Color 2 background, an imported replacement background, or erasing an object to transparency. Apply to the active layer, or keep the original hidden beneath a new result layer. Erasing does not reconstruct the scene behind an object.
+- Recognize text in the active layer or selection, review and edit it, then copy it or add an editable text box to the canvas. Image Playground can create a new image layer when supported and enabled by Apple Intelligence (macOS 15.1+); availability also depends on language and region.
 - Undo/redo, unsaved-change prompts, and recovery after an unexpected shutdown.
 - Open image formats supported by macOS; export PNG, JPEG, TIFF, BMP, GIF, and HEIC. PNG/TIFF preserve transparency; JPEG/BMP/HEIC use a white background. GIF export produces a single frame.
 - Editable `.macpaint` projects preserve all layers, their visibility, order, and opacity. Printing and PDF output through the system print dialog.
@@ -42,6 +52,7 @@ This is an independent implementation. Cloud Copilot, Cocreator, generative fill
 | --- | --- |
 | B / P / E / G / I / T | Brush / pencil / eraser / fill / color picker / text |
 | M / L / V / U / Z | Selection / lasso / move / shapes / magnifier |
+| O / W / Q / S | Select object / Magic Wand / Smart Box / Smart Brush (last two require macOS 27+) |
 | X / D | Swap colors / black and white |
 | [ / ] | Brush size |
 | Option + click | Pick a color from the canvas |
@@ -80,7 +91,7 @@ brew upgrade --cask fbwest/macpaint/macpaint
 
 ### Build and run
 
-Requires a Mac with Apple Silicon, macOS 14 or later, and Apple Command Line Tools with Swift 5.9+. A full Xcode installation is optional.
+Requires a Mac with Apple Silicon, macOS 14 or later, and Apple Command Line Tools with Swift 5.9+. Build with the macOS 27 SDK and Swift 6.4+ to include Smart Box, Smart Brush, and iterative object refinement; older toolchains retain foreground-instance selection. Image Playground is included when its framework is present in the SDK. A full Xcode installation is optional.
 
 Clone the repository or download the source, then run these commands from the project root:
 
@@ -112,7 +123,23 @@ Core checks run without a full Xcode or XCTest installation:
 zsh Scripts/check.sh
 ```
 
-The 32 core checks cover raster operations, brushes and hover stamps, shapes, layers, project files, undo/redo, six export formats, and localization. Clipboard checks cover original Finder file pixels and transparency, file URLs, bitmap/PNG data, and rejection of unreadable files.
+The 37 core checks cover raster operations, soft selection orientation and alpha, connected-color selections, brushes and hover stamps, shapes, layers, project files, undo/redo, six export formats, and localization. They also verify that adding a generated layer and expanding the canvas undo together. Clipboard checks cover original Finder file pixels and transparency, file URLs, bitmap/PNG data, and rejection of unreadable files.
+
+Check the Magic ribbon in both languages and themes, actual wand clicks, soft selection editing, background previews and effects, undo, stale-result protection, and native OCR. Regression checks also cover Esc cancellation, clearing completed-operation status, and fitting generated images with a single undo for the layer and canvas size:
+
+```sh
+dist/MacPaint.app/Contents/MacOS/MacPaint --magic-checks "$PWD/Verification/Magic"
+```
+
+These checks do not download segmentation models or request cloud image generation. Their report records model readiness and Image Playground availability.
+
+Run the native object-selection regressions with a cat-on-cushion fixture (the cat near the center and the cushion below):
+
+```sh
+dist/MacPaint.app/Contents/MacOS/MacPaint --object-checks "$PWD/Verification/Objects" --object-image /path/to/cat-on-cushion.png
+```
+
+This opt-in check may download Apple's selection model. It verifies point, box, and smart-brush selections, repeated Shift/Option cycles, exact restoration of soft edges, object-to-layer/undo, and selection state after document edits. Include and exclude actions combine independent object masks; repeated clicks do not accumulate contradictory model prompts or erode the mask. Smart Brush samples objects along the stroke and across its width, then combines their masks.
 
 Check the real application window, project saving, PNG export, undo/redo, clipboard round-trips, pasting original Finder images, and zoom:
 
@@ -153,6 +180,7 @@ Language checks use a separate preferences store. `Scripts/check.sh` also verifi
 - `Scripts` — building, icon generation, and verification scripts.
 - `Samples` — the sample project and its export.
 - `docs/images` — current README screenshots in English and Russian.
+- `Verification` — local verification outputs, excluded from Git.
 - `dist` — local application builds and ZIP archives, excluded from Git.
 
 ### Limits
@@ -167,13 +195,19 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 
 ## Русский
 
-![Интерфейс MacPaint на русском: инструменты рисования, холст и слои](docs/images/macpaint.png)
+![Интерфейс MacPaint на русском: инструменты «Магия», холст и слои](docs/images/macpaint.png)
 
 Нативный растровый редактор для **macOS 14+ и Apple Silicon (M1 и новее)** со знакомой лентой инструментов Paint из Windows 11. Русский и английский интерфейс, кисти, фигуры, текст и полноценная работа со слоями.
 
 Меня запарило, что нет "простого" paint для Mac (а может я его просто не нашёл =).
 
-Написан на Swift и AppKit. Работает локально, без Electron и сторонних пакетов.
+Написан на Swift и AppKit, без Electron и сторонних пакетов. Редактирование, выделение объектов и распознавание текста работают локально. Дополнительная генерация через системное окно Image Playground может использовать облако Apple.
+
+### Новое в 1.3
+
+Инструменты «Магия» добавляют локальное выделение объектов, обработку фона, мягкие маски и распознавание текста. Умная рамка и умная кисть доступны на macOS 27+; на поддерживаемых системах Image Playground создаёт изображения новым слоем.
+
+[Скачать MacPaint 1.3 для Apple Silicon](https://github.com/fbwest/MacPaint/releases/download/v1.3/MacPaint-Apple-Silicon.zip).
 
 ### Язык интерфейса
 
@@ -191,7 +225,11 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 - Слои: видимость, непрозрачность, порядок, переименование, дублирование, объединение, удаление. Миниатюры сохраняют пропорции холста; шахматная подложка показывает прозрачность только в его границах.
 - Импорт изображения отдельным слоем, перетаскивание файлов на холст и вставка скопированных в Finder изображений через ⌘V. При вставке из Finder загружается исходное изображение с его разрешением, прозрачностью и ориентацией EXIF. Если импортируемое или вставляемое изображение больше холста, холст расширяется в пределах ограничений документа.
 - Обрезка, изменение размера изображения или холста, повороты на 90°/180° и произвольный угол, отражение, наклон, инверсия и оттенки серого.
-- Удаление фона через Apple Vision, локально на Mac. Результат зависит от того, насколько хорошо на фотографии различим объект.
+- Группа **«Магия»** между «Изображением» и «Инструментами» и отдельное меню «Магия». У «Удалить фон» и «Выделить объект» есть подписанные кнопки; рядом — быстрые кнопки переноса объекта на слой и распознавания текста. «Ещё…» открывает все 13 действий.
+- Локальное выделение объектов и удаление фона через Apple Vision, волшебная палочка по соседним пикселям с допуском цвета и маски выделения с мягкими краями. Shift добавляет участки, Option исключает. V позволяет переместить выделение; объект также можно скопировать на новый слой.
+- Умная рамка и умная кисть на macOS 27+ строят выделение по рамке или мазку, а «Выделить объект» позволяет уточнять его добавлением и исключением точек. При первом запуске система загружает модель Apple. На macOS 14–26 щелчок выбирает объект из найденного переднего плана.
+- Предпросмотр удаления и размытия фона, заливки фона цветом 2, замены фона изображением и стирания объекта до прозрачности. Результат можно применить к активному слою или создать новым слоем, сохранив исходный скрытым. Стирание не восстанавливает изображение под объектом.
+- Распознавание текста на активном слое или в выделении: результат можно исправить, скопировать либо добавить редактируемым текстовым блоком на холст. Image Playground создаёт изображения новым слоем при доступной и включённой Apple Intelligence (macOS 15.1+); доступность также зависит от языка и региона.
 - Отмена/повтор, предупреждение о несохранённых изменениях и резервное восстановление после аварийного завершения.
 - Открытие форматов изображений, поддерживаемых macOS; экспорт PNG, JPEG, TIFF, BMP, GIF, HEIC. PNG/TIFF сохраняют прозрачность; JPEG/BMP/HEIC получают белую подложку. GIF экспортируется одним кадром.
 - Редактируемые проекты `.macpaint` сохраняют все слои, их видимость, порядок и непрозрачность. Печать и PDF через системный диалог печати.
@@ -205,6 +243,7 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 | --- | --- |
 | B / P / E / G / I / T | Кисть / карандаш / ластик / заливка / пипетка / текст |
 | M / L / V / U / Z | Выделение / лассо / перемещение / фигуры / лупа |
+| O / W / Q / S | Объект / волшебная палочка / умная рамка / умная кисть (последние два — macOS 27+) |
 | X / D | Поменять цвета / чёрный и белый |
 | [ / ] | Размер кисти |
 | Option + щелчок | Взять цвет с холста |
@@ -243,7 +282,7 @@ brew upgrade --cask fbwest/macpaint/macpaint
 
 ### Сборка и запуск
 
-Нужны Mac с Apple Silicon, macOS 14 или новее и Apple Command Line Tools со Swift 5.9+. Полный Xcode не обязателен.
+Нужны Mac с Apple Silicon, macOS 14 или новее и Apple Command Line Tools со Swift 5.9+. Для умной рамки, умной кисти и уточнения объектов собирайте с macOS 27 SDK и Swift 6.4+; старые инструменты сборки сохраняют выделение объектов переднего плана. Image Playground включается при наличии его фреймворка в SDK. Полный Xcode не обязателен.
 
 Клонируйте репозиторий или скачайте исходники, затем выполните в корне проекта:
 
@@ -275,7 +314,23 @@ open dist/MacPaint.app
 zsh Scripts/check.sh
 ```
 
-32 проверки ядра охватывают растровые операции, кисти и отпечатки предпросмотра, фигуры, слои, проекты, отмену/повтор, шесть форматов экспорта и локализацию. Проверки буфера обмена охватывают исходные пиксели и прозрачность файлов из Finder, файловые URL, растровые данные/PNG и отклонение нечитаемых файлов.
+37 проверок ядра охватывают растровые операции, ориентацию и прозрачность мягких масок, выделение соседних цветов, кисти и отпечатки предпросмотра, фигуры, слои, проекты, отмену/повтор, шесть форматов экспорта и локализацию. Также проверяется, что добавление созданного слоя и расширение холста отменяются вместе. Проверки буфера обмена охватывают исходные пиксели и прозрачность файлов из Finder, файловые URL, растровые данные/PNG и отклонение нечитаемых файлов.
+
+Проверка группы «Магия» в обоих языках и темах, настоящих щелчков волшебной палочкой, мягких выделений, предпросмотра и обработки фона, отмены, защиты от устаревших результатов и нативного распознавания текста. Проверки регрессий также охватывают отмену через Esc, сброс статуса завершённых операций, вписывание созданного изображения в окно и общую отмену слоя с размером холста:
+
+```sh
+dist/MacPaint.app/Contents/MacOS/MacPaint --magic-checks "$PWD/Verification/Magic"
+```
+
+Эти проверки не загружают модели выделения и не запрашивают облачную генерацию. В отчёте сохраняются готовность модели и доступность Image Playground.
+
+Нативные проверки выделения объектов запускаются с изображением кота на подушке (кот ближе к центру, подушка ниже):
+
+```sh
+dist/MacPaint.app/Contents/MacOS/MacPaint --object-checks "$PWD/Verification/Objects" --object-image /path/to/cat-on-cushion.png
+```
+
+Эта отдельная проверка может загрузить модель Apple. Она проверяет выделение щелчком, рамкой и умной кистью, серии Shift/Option, точное восстановление мягких краёв, перенос на слой/отмену и состояние выделения после правки документа. Добавление и исключение объединяют независимые маски объектов: повторные клики не накапливают противоречивые подсказки модели и не истончают маску. Умная кисть выделяет объекты вдоль мазка и по его ширине, затем объединяет их маски.
 
 Проверка настоящего окна, сохранения проекта, экспорта PNG, отмены/повтора, копирования и вставки через буфер обмена, вставки исходных изображений из Finder и масштаба:
 
@@ -316,6 +371,7 @@ dist/MacPaint.app/Contents/MacOS/MacPaint --localization-checks "$PWD/Verificati
 - `Scripts` — сборка, создание иконок и запуск проверок.
 - `Samples` — пример проекта и его экспорт.
 - `docs/images` — актуальные скриншоты для README на русском и английском.
+- `Verification` — локальные результаты проверок, исключённые из Git.
 - `dist` — локальные сборки приложения и ZIP-архивы, исключённые из Git.
 
 ### Ограничения

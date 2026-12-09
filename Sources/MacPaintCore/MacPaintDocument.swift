@@ -132,9 +132,16 @@ public final class MacPaintDocument {
     public func canAddLayer() -> Bool {
         state.layers.count < 64 && state.width * state.height * (state.layers.count + 1) <= 64_000_000
     }
-    public func addLayer(raster: Raster? = nil, name: String? = nil) {
+    public func addLayer(raster: Raster? = nil, name: String? = nil, expandingCanvas: Bool = false) {
         guard canAddLayer() else { return }
         perform("Новый слой") { s in
+            if expandingCanvas, let raster {
+                let width = max(s.width, raster.width), height = max(s.height, raster.height)
+                if (width != s.width || height != s.height) && Raster.validSize(width, height)
+                    && width * height * (s.layers.count + 1) <= 64_000_000 {
+                    s.resize(width: width, height: height, scale: false)
+                }
+            }
             var layerRaster = Raster(width: s.width, height: s.height)
             if let raster { layerRaster.draw(raster) }
             s.layers.insert(MacPaintLayer(name: name ?? L("Слой %d",s.layers.count + 1), raster: layerRaster), at: s.activeIndex + 1)

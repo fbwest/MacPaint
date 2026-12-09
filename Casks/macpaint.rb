@@ -1,6 +1,6 @@
 cask "macpaint" do
-  version "1.2.3"
-  sha256 "a2afa7984a615765f351989055531fae6065330295fba349c27d6e8a88237810"
+  version "1.3"
+  sha256 "8c21afd8c360547bce0ade76311ee6b96386f591de5843e9c7cc1873617df256"
 
   url "https://github.com/fbwest/MacPaint/releases/download/v#{version}/MacPaint-Apple-Silicon.zip"
   name "MacPaint"

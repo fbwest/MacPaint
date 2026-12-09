@@ -1,6 +1,0 @@
-PASS initial system language without a stored override
-PASS live menu switching preserves document, image, history, selection, zoom, scroll, and settings
-PASS floating selection and uncommitted text survive both language changes
-PASS return to automatic system language
-PASS en: 9 window states, 36 export layouts, 7 modal dialogs
-PASS ru: 9 window states, 36 export layouts, 7 modal dialogs

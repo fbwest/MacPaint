@@ -2,6 +2,8 @@ import AppKit
 
 public enum MacPaintTool: String, CaseIterable {
     case select, lasso, move, pencil, brush, fill, text, eraser, eyedropper, magnifier, shape
+    case objectSelect, magicWand, smartBox, smartBrush
+    public var isSelection: Bool { [.select, .lasso, .move, .objectSelect, .magicWand, .smartBox, .smartBrush].contains(self) }
     public var title:String {L(titleKey)}
     public var titleKey: String {
         switch self {
@@ -9,6 +11,8 @@ public enum MacPaintTool: String, CaseIterable {
         case .move: return "Перемещение"; case .pencil: return "Карандаш"; case .brush: return "Кисть"
         case .fill: return "Заливка"; case .text: return "Текст"; case .eraser: return "Ластик"
         case .eyedropper: return "Пипетка"; case .magnifier: return "Лупа"; case .shape: return "Фигура"
+        case .objectSelect: return "Выделить объект"; case .magicWand: return "Волшебная палочка"
+        case .smartBox: return "Умная рамка"; case .smartBrush: return "Умная кисть"
         }
     }
     public var symbol: String {
@@ -17,6 +21,8 @@ public enum MacPaintTool: String, CaseIterable {
         case .pencil: return "pencil"; case .brush: return "paintbrush.pointed"; case .fill: return "drop.halffull"
         case .text: return "textformat"; case .eraser: return "eraser"; case .eyedropper: return "eyedropper"
         case .magnifier: return "plus.magnifyingglass"; case .shape: return "square.on.circle"
+        case .objectSelect: return "cursorarrow.click.2"; case .magicWand: return "wand.and.stars"
+        case .smartBox: return "rectangle.dashed.badge.record"; case .smartBrush: return "paintbrush.pointed"
         }
     }
     public var shortcut: String {
@@ -24,6 +30,7 @@ public enum MacPaintTool: String, CaseIterable {
         case .select: return "M"; case .lasso: return "L"; case .move: return "V"; case .pencil: return "P"
         case .brush: return "B"; case .fill: return "G"; case .text: return "T"; case .eraser: return "E"
         case .eyedropper: return "I"; case .magnifier: return "Z"; case .shape: return "U"
+        case .objectSelect: return "O"; case .magicWand: return "W"; case .smartBox: return "Q"; case .smartBrush: return "S"
         }
     }
 }
@@ -110,24 +117,27 @@ public struct DrawingSettings {
 }
 
 public extension Raster {
-    mutating func stroke(from a: CGPoint, to b: CGPoint, settings s: DrawingSettings, erasing: Bool = false, clip: CGRect? = nil, mask: CGPath? = nil, pressure: CGFloat = 1) {
+    mutating func stroke(from a: CGPoint, to b: CGPoint, settings s: DrawingSettings, erasing: Bool = false, clip: CGRect? = nil, mask: CGPath? = nil, selectionMask: SelectionMask? = nil, pressure: CGFloat = 1) {
         withContext { c in
             if let clip { c.clip(to: clip) }; if let mask { c.addPath(mask); c.clip() }
+            selectionMask?.clip(in: c)
             renderStroke(in:c,from:a,to:b,settings:s,erasing:erasing,pressure:pressure)
         }
     }
-    mutating func shape(_ shape: MacPaintShape, rect: CGRect, from: CGPoint, to: CGPoint, settings s: DrawingSettings, clip: CGRect? = nil, mask: CGPath? = nil, customPath: CGPath? = nil) {
+    mutating func shape(_ shape: MacPaintShape, rect: CGRect, from: CGPoint, to: CGPoint, settings s: DrawingSettings, clip: CGRect? = nil, mask: CGPath? = nil, selectionMask: SelectionMask? = nil, customPath: CGPath? = nil) {
         withContext { c in
             if let clip { c.clip(to: clip) }; if let mask { c.addPath(mask); c.clip() }
+            selectionMask?.clip(in: c)
             c.setAlpha(s.opacity); c.setLineWidth(s.size); c.setLineJoin(.round); c.setLineCap(.round)
             let path = customPath ?? shape.path(in: rect, from: from, to: to)
             if s.fillShape && ![.line,.curve,.arc].contains(shape) { c.setFillColor(s.secondary.cgColor); c.addPath(path); c.fillPath() }
             if s.outlineShape || [.line,.curve,.arc].contains(shape) { c.setStrokeColor(s.color.cgColor); c.addPath(path); c.strokePath() }
         }
     }
-    mutating func text(_ text: String, rect: CGRect, font: NSFont, color: NSColor, alignment: NSTextAlignment = .left, underline: Bool = false, background: NSColor? = nil, clip: CGRect? = nil, mask: CGPath? = nil) {
+    mutating func text(_ text: String, rect: CGRect, font: NSFont, color: NSColor, alignment: NSTextAlignment = .left, underline: Bool = false, background: NSColor? = nil, clip: CGRect? = nil, mask: CGPath? = nil, selectionMask: SelectionMask? = nil) {
         withContext { c in
             if let clip { c.clip(to: clip) }; if let mask { c.addPath(mask); c.clip() }
+            selectionMask?.clip(in: c)
             let old = NSGraphicsContext.current
             NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
             defer { NSGraphicsContext.current = old }

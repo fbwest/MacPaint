@@ -120,19 +120,21 @@ public struct Raster {
             c.draw(image, in: CGRect(x: 0, y: 0, width: other.width, height: other.height))
         }
     }
-    public mutating func clear(rect: CGRect, mask: CGPath? = nil) {
+    public mutating func clear(rect: CGRect, mask: CGPath? = nil, selectionMask: SelectionMask? = nil) {
         withContext { c in
             if let mask { c.addPath(mask); c.clip() }
+            selectionMask?.clip(in: c)
             c.clear(rect)
         }
     }
-    public func cropped(to rect: CGRect, mask: CGPath? = nil) -> Raster {
+    public func cropped(to rect: CGRect, mask: CGPath? = nil, selectionMask: SelectionMask? = nil) -> Raster {
         let r = rect.integral
         var result = Raster(width: max(1, Int(r.width)), height: max(1, Int(r.height)))
         let source = image()
         result.withContext { c in
             c.translateBy(x: -r.minX, y: -r.minY)
             if let mask { c.addPath(mask); c.clip() }
+            selectionMask?.clip(in: c)
             c.translateBy(x: 0, y: CGFloat(height)); c.scaleBy(x: 1, y: -1)
             c.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
@@ -182,7 +184,7 @@ public struct Raster {
         return result
     }
     /// Iterative fill with an explicit visited map, avoiding recursion and stack overflows.
-    public mutating func floodFill(x: Int, y: Int, color: Pixel, tolerance: Int = 0, clip: CGRect? = nil, mask: CGPath? = nil) {
+    public mutating func floodFill(x: Int, y: Int, color: Pixel, tolerance: Int = 0, clip: CGRect? = nil, mask: CGPath? = nil, selectionMask: SelectionMask? = nil) {
         guard x >= 0, y >= 0, x < width, y < height else { return }
         let target = pixel(x: x, y: y)
         if target == color { return }
@@ -194,10 +196,17 @@ public struct Raster {
             let px = n % width, py = n / width, point = CGPoint(x: CGFloat(px)+0.5, y: CGFloat(py)+0.5)
             if let clip, !clip.contains(point) { continue }
             if let mask, !mask.contains(point) { continue }
+            if let selectionMask, !selectionMask.contains(point) { continue }
             let p = pixel(x: px, y: py)
             guard abs(Int(p.r)-Int(target.r)) <= tolerance, abs(Int(p.g)-Int(target.g)) <= tolerance,
                   abs(Int(p.b)-Int(target.b)) <= tolerance, abs(Int(p.a)-Int(target.a)) <= tolerance else { continue }
-            setPixel(x: px, y: py, color)
+            if let selectionMask {
+                let coverage = Int(selectionMask.values[n]), inverse = 255-coverage, i = n*4, alpha = Int(color.a)
+                for (offset, channel) in [color.r, color.g, color.b].enumerated() {
+                    bytes[i+offset] = UInt8((Int(channel)*alpha/255*coverage + Int(bytes[i+offset])*inverse)/255)
+                }
+                bytes[i+3] = UInt8((alpha*coverage + Int(bytes[i+3])*inverse)/255)
+            } else { setPixel(x: px, y: py, color) }
             for next in [px > 0 ? n-1 : -1, px+1 < width ? n+1 : -1, py > 0 ? n-width : -1, py+1 < height ? n+width : -1] {
                 if next >= 0 && visited[next] == 0 { visited[next] = 1; queue.append(next) }
             }

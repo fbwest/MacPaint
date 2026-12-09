@@ -1,1 +1,0 @@
-PASS: window rendered; 4-layer project/PNG exported; UI layer undo/redo; clipboard round-trip; zoom/grid.

@@ -261,19 +261,7 @@ extension EditorController {
     }
     func moveLayer(by delta:Int){canvas.finishEditing();let i=paintDocument.state.activeIndex,j=i+delta;guard paintDocument.state.layers.indices.contains(j) else{return};paintDocument.perform("Порядок слоёв"){$0.layers.swapAt(i,j);$0.activeIndex=j}}
     @objc func removeBackgroundAction(_ sender:Any?){
-        canvas.finishEditing();guard ensureEditableLayer() else{return};isBusy=true;updateStatus(L("Удаление фона…"))
-        let index=paintDocument.state.activeIndex,image=paintDocument.state.layers[index].raster.image(),revision=paintDocument.state.revision
-        DispatchQueue.global(qos:.userInitiated).async{[weak self] in
-            do{
-                let handler=VNImageRequestHandler(cgImage:image,options:[:]);let request=VNGenerateForegroundInstanceMaskRequest();try handler.perform([request])
-                guard let result=request.results?.first,!result.allInstances.isEmpty else{throw BackgroundError.noSubject}
-                let buffer=try result.generateMaskedImage(ofInstances:result.allInstances,from:handler,croppedToInstancesExtent:false)
-                let ci=CIImage(cvPixelBuffer:buffer);let context=CIContext(options:[.useSoftwareRenderer:false])
-                guard let cg=context.createCGImage(ci,from:ci.extent) else{throw BackgroundError.noSubject}
-                let raster=try Raster(cgImage:cg)
-                DispatchQueue.main.async{guard let self else{return};self.isBusy=false;guard self.paintDocument.state.revision==revision else{return};self.paintDocument.perform("Удалить фон"){$0.layers[index].raster=raster};self.updateStatus(L("Фон удалён"))}
-            }catch{DispatchQueue.main.async{guard let self else{return};self.isBusy=false;self.updateStatus(L("Не удалось удалить фон"));self.error(error)}}
-        }
+        backgroundMagic(.transparent,titleKey:"Удалить фон")
     }
     @objc func zoomInAction(_ sender:Any?){setZoom(canvas.zoom*1.25)}
     @objc func zoomOutAction(_ sender:Any?){setZoom(canvas.zoom/1.25)}
@@ -293,7 +281,7 @@ extension EditorController {
     @objc func fullScreenAction(_ sender:Any?){window?.toggleFullScreen(sender)}
     @objc func helpAction(_ sender:Any?){
         let a=UI.alert();a.messageText="MacPaint";a.informativeText=L("B — кисть · P — карандаш · G — заливка\nE — ластик · I — пипетка · T — текст\nM — выделение · L — лассо · V — перемещение\nU — фигуры · Z — лупа · X — поменять цвета\n[ / ] — размер кисти · D — чёрный и белый\n\nShift — прямая линия, квадрат или круг\nOption + щелчок — взять цвет\nПравая кнопка — рисовать цветом 2\nПробел + перетаскивание — двигать холст\n⌘ + колесо / жест щипка — масштаб\n⌘Enter — применить текст\nВыделение: стрелки — сдвиг, Enter — применить\nМногоугольник: щелчки по вершинам, двойной — закончить\nКривая: проведите линию, затем перетащите изгиб\n\n⌘S сохраняет проект .macpaint со слоями.\n⇧⌘E экспортирует обычное изображение.\nПроекты Microsoft .paint и облачный Copilot не поддерживаются.")
-        let helpText=a.informativeText
+        let helpText=a.informativeText+"\n\n"+L("Магия: O — выделить объект, W — волшебная палочка. Q — умная рамка, S — умная кисть (macOS 27+). Shift добавляет участки, Option исключает. V — переместить результат. В группе «Магия» доступны удаление и замена фона, перенос объекта на слой, распознавание текста и Image Playground. Стирание объектов оставляет прозрачную область.")
         a.informativeText=L("Инструменты, работа с холстом и сочетания клавиш.")
         let text=NSTextView(frame:NSRect(x:0,y:0,width:400,height:750))
         text.isEditable=false;text.isSelectable=true;text.drawsBackground=false
@@ -307,10 +295,6 @@ extension EditorController {
     }
 }
 
-private enum BackgroundError:LocalizedError{
-    case noSubject
-    var errorDescription:String?{L("Не удалось выделить объект. Попробуйте фотографию с хорошо различимым передним планом.")}
-}
 final class ExportFormatTarget:NSObject{
     static let extensions=["png","jpg","tiff","bmp","gif","heic"]
     let panel:NSSavePanel

@@ -3,7 +3,7 @@ import MacPaintCore
 
 enum AppRunMode {
     static var isVerification: Bool {
-        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks") || CommandLine.arguments.contains("--localization-checks") || CommandLine.arguments.contains("--scroll-checks")
+        CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--visual-checks") || CommandLine.arguments.contains("--localization-checks") || CommandLine.arguments.contains("--scroll-checks") || CommandLine.arguments.contains("--magic-checks") || CommandLine.arguments.contains("--object-checks")
     }
 }
 
@@ -114,12 +114,27 @@ final class SurfaceView:NSView {
     override func viewDidChangeEffectiveAppearance(){super.viewDidChangeEffectiveAppearance();needsDisplay=true}
 }
 
+private final class OffsetTitleButtonCell:NSButtonCell {
+    var titleOffsetY:CGFloat=0
+    override func drawTitle(_ title:NSAttributedString,withFrame frame:NSRect,in controlView:NSView)->NSRect {
+        var titleFrame=frame
+        titleFrame.origin.y += controlView.isFlipped ? titleOffsetY : -titleOffsetY
+        return super.drawTitle(title,withFrame:titleFrame,in:controlView)
+    }
+}
+
 final class ActionButton:NSButton {
     var actionBlock:(()->Void)?
     private let isMomentary:Bool
-    init(_ title:String="",symbol:String?=nil,tip:String?=nil,width:CGFloat?=nil,height:CGFloat=30,isMomentary:Bool=false,action:@escaping()->Void) {
+    init(_ title:String="",symbol:String?=nil,tip:String?=nil,width:CGFloat?=nil,height:CGFloat=30,isMomentary:Bool=false,titleOffsetY:CGFloat=0,action:@escaping()->Void) {
         self.isMomentary=isMomentary
-        super.init(frame:.zero);self.title=title;actionBlock=action
+        super.init(frame:.zero)
+        if titleOffsetY != 0 {
+            let titleCell=OffsetTitleButtonCell(textCell:title)
+            titleCell.titleOffsetY=titleOffsetY
+            cell=titleCell
+        }
+        self.title=title;actionBlock=action
         bezelStyle = .recessed;isBordered=false;target=self;self.action=#selector(invoke)
         font = .systemFont(ofSize:12);imagePosition=title.isEmpty ? .imageOnly : .imageLeading
         if let symbol { image=UI.symbol(symbol) };toolTip=tip ?? title
@@ -128,6 +143,20 @@ final class ActionButton:NSButton {
         if let width{widthAnchor.constraint(equalToConstant:width).isActive=true}
     }
     required init?(coder:NSCoder){fatalError()}
+    func alignTitleToIconColumn() {
+        alignment = .left
+        guard let symbol=image else{return}
+        // Keep a shared icon column plus a separate gap before every title.
+        let columnWidth:CGFloat=24, gap:CGFloat=6, size=symbol.size
+        let icon=NSImage(size:NSSize(width:columnWidth+gap,height:size.height),flipped:false) { rect in
+            symbol.draw(in:NSRect(x:rect.minX+(columnWidth-size.width)/2,y:rect.minY,width:size.width,height:size.height),from:.zero,operation:.sourceOver,fraction:1)
+            return true
+        }
+        // SF Symbols carry baseline metrics; preserve them so titles stay at their native height.
+        icon.alignmentRect=NSRect(x:0,y:symbol.alignmentRect.minY,width:columnWidth+gap,height:symbol.alignmentRect.height)
+        icon.isTemplate=true
+        image=icon
+    }
     @objc private func invoke(){
         // AppKit leaves the state on even for momentary buttons. Only tools keep selection.
         if isMomentary { state = .off;needsDisplay=true }

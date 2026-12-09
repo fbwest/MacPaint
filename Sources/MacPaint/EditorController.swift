@@ -54,7 +54,13 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     var selectionProperties=NSStackView()
     var recoveryWork:DispatchWorkItem?
     var layerWidth:NSLayoutConstraint!
-    var isBusy=false
+    var magicButtons:[ActionButton]=[]
+    let magicProcessor=MagicImageProcessor()
+    var magicTask:Task<Void,Never>?
+    var magicPlayground:AnyObject?
+    var magicSelectionKey:MagicSourceKey?
+    var selectionHint:NSTextField?
+    var isBusy=false {didSet{refreshMagicButtons()}}
     var colorTargetSecondary=false
     var discardConfirmedForClose=false
     static var recoveryURL:URL {
@@ -150,17 +156,18 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         undoButton=ActionButton(symbol:"arrow.uturn.backward",tip:L("Отменить (⌘Z)"),width:32,isMomentary:true){[weak self] in self?.undoAction(nil)}
         redoButton=ActionButton(symbol:"arrow.uturn.forward",tip:L("Повторить (⇧⌘Z)"),width:32,isMomentary:true){[weak self] in self?.redoAction(nil)}
         let history=UI.column([undoButton,redoButton],spacing:4)
-        let save=ActionButton(L("Сохранить"),symbol:"square.and.arrow.down",tip:L("Сохранить (⌘S)"),width:104,isMomentary:true){[weak self] in self?.saveAction(nil)}
-        let export=ActionButton(L("Экспорт"),symbol:"square.and.arrow.up",width:104,isMomentary:true){[weak self] in self?.exportAction(nil)}
+        let save=ActionButton(L("Сохранить"),symbol:"square.and.arrow.down",tip:L("Сохранить (⌘S)"),width:104,isMomentary:true,titleOffsetY:3){[weak self] in self?.saveAction(nil)}
+        let export=ActionButton(L("Экспорт"),symbol:"square.and.arrow.up",width:104,isMomentary:true,titleOffsetY:3){[weak self] in self?.exportAction(nil)}
+        for button in [save,export] { button.alignTitleToIconColumn() }
         let files=UI.column([save,export],spacing:4)
         let paste=ActionButton(symbol:"doc.on.clipboard",tip:L("Вставить"),width:34,isMomentary:true){[weak self] in self?.pasteAction(nil)}
         let clipboard=UI.column([paste,UI.row([ActionButton(symbol:"scissors",tip:L("Вырезать (⌘X)"),width:34,isMomentary:true){[weak self] in self?.cutAction(nil)},ActionButton(symbol:"doc.on.doc",tip:L("Копировать (⌘C)"),width:34,isMomentary:true){[weak self] in self?.copyAction(nil)}])],spacing:4)
         clipboard.alignment = .centerX
         selectionToolButton=ActionButton(symbol:selectionTool.symbol,tip:selectionTool.title,width:30){[weak self] in self?.activateSelectionTool()}
-        let selectionMenuButton=ActionButton(L("Выбрать"),tip:L("Выбрать инструмент выделения"),width:68,isMomentary:true){[weak self] in self?.showSelectionMenu()}
+        let selectionMenuButton=ActionButton(symbol:"ellipsis",tip:L("Выбрать инструмент выделения"),width:30,isMomentary:true){[weak self] in self?.showSelectionMenu()}
         let imageTools=UI.column([
             UI.row([selectionToolButton,selectionMenuButton],spacing:4),
-            UI.row([ActionButton(symbol:"crop.rotate",tip:L("Обрезать выделение (⇧⌘X)"),width:30,isMomentary:true){[weak self] in self?.cropAction(nil)},ActionButton(symbol:"arrow.up.left.and.arrow.down.right",tip:L("Изменить размер (⌘R)"),width:30,isMomentary:true){[weak self] in self?.resizeAction(nil)},ActionButton(symbol:"rotate.right",tip:L("Повернуть / отразить"),width:30,isMomentary:true){[weak self] in self?.showRotateMenu()}],spacing:4)
+            UI.row([ActionButton(symbol:"crop",tip:L("Обрезать выделение (⇧⌘X)"),width:30,isMomentary:true){[weak self] in self?.cropAction(nil)},ActionButton(symbol:"arrow.up.left.and.arrow.down.right",tip:L("Изменить размер (⌘R)"),width:30,isMomentary:true){[weak self] in self?.resizeAction(nil)},ActionButton(symbol:"rotate.right",tip:L("Повернуть / отразить"),width:30,isMomentary:true){[weak self] in self?.showRotateMenu()}],spacing:4)
         ],spacing:3)
         let grid=NSGridView();grid.rowSpacing=5;grid.columnSpacing=5
         for row in [[MacPaintTool.pencil,.fill,.text],[.eraser,.eyedropper,.magnifier]] {
@@ -202,10 +209,10 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
             let swatch=Swatch(color:color);swatches.append(swatch);swatch.toolTip=String(format:L("#%06X · правая кнопка: цвет 2"),hex)
             swatch.onPick={ [weak self] secondary in guard let self else{return};if secondary{self.settings.secondary=color}else{self.settings.color=color};self.refreshColors() };return swatch
         },spacing:1)) }
-        let more=ActionButton(symbol:"slider.horizontal.3",tip:L("Изменить цвета"),width:25){[weak self] in self?.chooseColor(secondary:false)}
+        let more=ActionButton(symbol:"slider.horizontal.3",tip:L("Изменить цвета"),width:25,isMomentary:true){[weak self] in self?.chooseColor(secondary:false)}
         let colorsContent=UI.row([colorSelectors,palette,more],spacing:7)
         layerToggle=ActionButton(symbol:"square.3.layers.3d",tip:L("Панель слоёв"),width:40,height:40){[weak self] in self?.toggleLayers(nil)};layerToggle.state = .on
-        let groups:[NSView]=[group(L("Буфер обмена"),content:clipboard,width:78),group(L("Изображение"),content:imageTools,width:104),group(L("Инструменты"),content:grid,width:100),group(L("Кисти"),content:brushes,width:144),group(L("Фигуры"),content:shapeGroup,width:268),group(L("Цвета"),content:colorsContent,width:300),group(L("Слои"),content:layerToggle,width:48)]
+        let groups:[NSView]=[group(L("Буфер обмена"),content:clipboard,width:78),group(L("Изображение"),content:imageTools,width:104),group(L("Магия"),content:makeMagicTools(),width:168),group(L("Инструменты"),content:grid,width:100),group(L("Кисти"),content:brushes,width:144),group(L("Фигуры"),content:shapeGroup,width:268),group(L("Цвета"),content:colorsContent,width:300),group(L("Слои"),content:layerToggle,width:48)]
         for (i,g) in groups.enumerated(){
             ribbon.addArrangedSubview(g);g.heightAnchor.constraint(equalToConstant:120).isActive=true
             if i<groups.count-1{let d=UI.divider();d.heightAnchor.constraint(equalToConstant:94).isActive=true;ribbon.addArrangedSubview(d)}
@@ -243,7 +250,8 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         let background=NSPopUpButton();background.addItems(withTitles:[L("Прозрачный фон"),L("Цветной фон")]);background.font = .systemFont(ofSize:11);background.target=self;background.action=#selector(textBackgroundChanged(_:))
         align.selectItem(at:[NSTextAlignment.left,.center,.right].firstIndex(of:textAlignment) ?? 0);background.selectItem(at:textOpaque ? 1 : 0)
         textProperties=UI.row([family,size,bold,italic,underline,UI.divider(),align,background],spacing:6);textProperties.isHidden=true
-        selectionProperties=UI.row([UI.label(L("Перетащите выделение · стрелки — сдвиг · Enter — применить · Esc — отменить"),size:11)],spacing:8);selectionProperties.isHidden=true
+        let hint=UI.label(L("Перетащите выделение · стрелки — сдвиг · Enter — применить · Esc — отменить"),size:11)
+        selectionHint=hint;selectionProperties=UI.row([hint],spacing:8);selectionProperties.isHidden=true
         properties.orientation = .horizontal;properties.spacing=0;properties.alignment = .centerY
         for row in [normalProperties,textProperties,selectionProperties]{properties.addArrangedSubview(row)}
         properties.addArrangedSubview(UI.spacer());inset(properties,in:host,dx:18,dy:3);return host
@@ -292,10 +300,10 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         window?.title="\(paintDocument.fileURL?.lastPathComponent ?? L("Без имени")) — MacPaint"
         window?.isDocumentEdited=paintDocument.isDirty;window?.representedURL=paintDocument.fileURL
         undoButton?.isEnabled=paintDocument.canUndo;redoButton?.isEnabled=paintDocument.canRedo
-        refreshLayers();refreshColors();updateToolButtons();updateStatus();canvas.layoutCanvas(in:scroll.contentSize)
+        refreshLayers();refreshColors();updateToolButtons();refreshMagicButtons();updateStatus();canvas.layoutCanvas(in:scroll.contentSize)
     }
     func updateStatus(_ message:String?=nil){
-        statusLabel.stringValue=message ?? (tool == .shape ? shape.title : tool.title)
+        statusLabel.stringValue=message ?? magicToolHint ?? (tool == .shape ? shape.title : tool.title)
         let s=paintDocument.state
         if let r=canvas.selection { dimensionsLabel.stringValue="\(Int(r.width)) × \(Int(r.height)) px" }
         else{dimensionsLabel.stringValue="\(s.width) × \(s.height) px"}
@@ -305,6 +313,8 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     }
     func updateCoordinates(_ p:CGPoint){coordinatesLabel.stringValue=paintDocument.state.rect.contains(p) ? "\(Int(p.x)), \(Int(p.y)) px" : ""}
     func setTool(_ t:MacPaintTool){
+        guard !isBusy else{return}
+        if (t == .smartBox || t == .smartBrush) && !MagicImageProcessor.supportsIterativeSelection {updateStatus(MagicError.requiresNewSystem.localizedDescription);return}
         if t == .select || t == .lasso {selectionTool=t}
         if t != tool{canvas.prepareForToolChange()};tool=t;canvas.needsDisplay=true;updateToolButtons();updateStatus();window?.makeFirstResponder(canvas)
     }
@@ -319,8 +329,10 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         for (t,b) in toolButtons{b.state=t==tool ? .on : .off;b.contentTintColor=t==tool ? UI.blue : .labelColor;b.needsDisplay=true}
         for (s,b) in shapeButtons{b.state=tool == .shape && s==shape ? .on : .off;b.needsDisplay=true}
         textProperties.isHidden=tool != .text
-        selectionProperties.isHidden = ![.select,.lasso,.move].contains(tool)
-        normalProperties.isHidden=tool == .text || [.select,.lasso,.move].contains(tool)
+        let showsSelection = tool.isSelection && tool != .magicWand && tool != .smartBrush
+        selectionProperties.isHidden = !showsSelection
+        selectionHint?.stringValue=magicToolHint ?? L("Перетащите выделение · стрелки — сдвиг · Enter — применить · Esc — отменить")
+        normalProperties.isHidden=tool == .text || showsSelection
     }
     func refreshColors(){
         colorOne?.color=settings.color;colorOne?.needsDisplay=true;colorTwo?.color=settings.secondary;colorTwo?.needsDisplay=true
@@ -431,7 +443,14 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
     func windowDidResignKey(_ notification:Notification){canvas.clearToolPreview()}
     func windowDidResize(_ notification:Notification){canvas.layoutCanvas(in:scroll.contentSize)}
     func validateMenuItem(_ item:NSMenuItem)->Bool{
+        guard !isBusy else{return false}
         switch item.action {
+        case #selector(objectSelectAction(_:)):item.state=tool == .objectSelect ? .on : .off;return true
+        case #selector(magicWandAction(_:)):item.state=tool == .magicWand ? .on : .off;return true
+        case #selector(smartBoxAction(_:)):item.state=tool == .smartBox ? .on : .off;return MagicImageProcessor.supportsIterativeSelection
+        case #selector(smartBrushAction(_:)):item.state=tool == .smartBrush ? .on : .off;return MagicImageProcessor.supportsIterativeSelection
+        case #selector(generateImageAction(_:)):return Self.imagePlaygroundAvailable && paintDocument.canAddLayer()
+        case #selector(objectToLayerAction(_:)):return paintDocument.canAddLayer()
         case #selector(undoAction(_:)):item.title=paintDocument.canUndo ? L("Отменить: %@",L(paintDocument.undoName)) : L("Отменить");return paintDocument.canUndo
         case #selector(redoAction(_:)):item.title=paintDocument.canRedo ? L("Повторить: %@",L(paintDocument.redoName)) : L("Повторить");return paintDocument.canRedo
         case #selector(cropAction(_:)):return canvas.selection != nil

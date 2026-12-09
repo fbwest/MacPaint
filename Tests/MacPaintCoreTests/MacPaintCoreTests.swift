@@ -24,6 +24,107 @@ func XCTUnwrap<T>(_ value:T?)throws->T{guard let value else{throw CheckError.mis
 func XCTAssertThrowsError<T>(_ body:@autoclosure()throws->T,file:StaticString=#filePath,line:UInt=#line){do{_ = try body();XCTAssertTrue(false,"Expected rejection",file:file,line:line)}catch{}}
 
 final class MacPaintCoreTests {
+    func testExpandingLayerIsOneUndoableEdit() {
+        var state=MacPaintState(width:5,height:3,transparent:true)
+        state.layers[0].raster.setPixel(x:4,y:2,Pixel(120,50,180,128))
+        state.layers[0].opacity=0.6
+        var hidden=MacPaintLayer(name:"Original",raster:Raster(width:5,height:3,fill:Pixel(20,40,60)))
+        hidden.visible=false;state.layers.append(hidden)
+        let document=MacPaintDocument(state:state)
+        var generated=Raster(width:7,height:6,fill:Pixel(200,100,30))
+        generated.setPixel(x:6,y:5,Pixel(30,180,70))
+        document.addLayer(raster:generated,name:"Generated",expandingCanvas:true)
+        XCTAssertEqual(document.state.width,7);XCTAssertEqual(document.state.height,6)
+        XCTAssertEqual(document.state.layers.count,3);XCTAssertEqual(document.state.activeIndex,1)
+        XCTAssertEqual(document.state.layers[1].raster.bytes,generated.bytes)
+        XCTAssertEqual(document.state.layers[0].raster.pixel(x:4,y:2),state.layers[0].raster.pixel(x:4,y:2))
+        XCTAssertEqual(document.state.layers[0].raster.pixel(x:6,y:5),.clear)
+        let expanded=document.state
+        document.undo()
+        XCTAssertEqual(document.state.width,state.width);XCTAssertEqual(document.state.height,state.height)
+        XCTAssertEqual(document.state.activeIndex,state.activeIndex)
+        XCTAssertEqual(document.state.layers.map(\.id),state.layers.map(\.id))
+        for i in state.layers.indices {
+            XCTAssertEqual(document.state.layers[i].raster.bytes,state.layers[i].raster.bytes)
+            XCTAssertEqual(document.state.layers[i].visible,state.layers[i].visible)
+            XCTAssertEqual(document.state.layers[i].opacity,state.layers[i].opacity)
+        }
+        XCTAssertFalse(document.canUndo);XCTAssertFalse(document.isDirty)
+        document.redo()
+        XCTAssertEqual(document.state.width,expanded.width);XCTAssertEqual(document.state.height,expanded.height)
+        XCTAssertEqual(document.state.layers.map(\.id),expanded.layers.map(\.id))
+        XCTAssertEqual(document.state.layers[1].raster.bytes,generated.bytes)
+
+        let ordinary=MacPaintDocument(state:state)
+        ordinary.addLayer(raster:generated)
+        XCTAssertEqual(ordinary.state.width,5);XCTAssertEqual(ordinary.state.height,3)
+        let full=MacPaintDocument(state:state)
+        while full.canAddLayer() {full.addLayer()}
+        full.markSaved();let fullRevision=full.state.revision
+        full.addLayer(raster:generated,expandingCanvas:true)
+        XCTAssertEqual(full.state.revision,fullRevision);XCTAssertFalse(full.isDirty)
+        XCTAssertEqual(full.state.width,5);XCTAssertEqual(full.state.height,3)
+    }
+
+    func testSoftSelectionPreservesOrientationAndAlpha() throws {
+        let source=Raster(width:4,height:3,fill:Pixel(240,80,30))
+        let mask=SelectionMask(width:4,height:3,values:[0,255,128,0, 0,0,0,0, 255,0,0,0])
+        XCTAssertEqual(mask.bounds,CGRect(x:0,y:0,width:3,height:3))
+        let selected=source.cropped(to:CGRect(x:0,y:0,width:4,height:3),selectionMask:mask)
+        XCTAssertEqual(selected.pixel(x:0,y:0).a,0)
+        XCTAssertEqual(selected.pixel(x:1,y:0),source.pixel(x:1,y:0))
+        XCTAssertEqual(Int(selected.pixel(x:2,y:0).a),128)
+        XCTAssertEqual(selected.pixel(x:0,y:2),source.pixel(x:0,y:2))
+        let cropped=source.cropped(to:CGRect(x:1,y:0,width:2,height:1),selectionMask:mask)
+        XCTAssertEqual(cropped.pixel(x:0,y:0).a,255);XCTAssertEqual(cropped.pixel(x:1,y:0).a,128)
+        let decoded=try SelectionMask(grayscaleImage:mask.image(),width:4,height:3)
+        XCTAssertEqual(decoded.values,mask.values)
+        var remainder=source;remainder.clear(rect:CGRect(x:0,y:0,width:4,height:3),selectionMask:mask)
+        XCTAssertEqual(remainder.pixel(x:1,y:0).a,0)
+        XCTAssertEqual(Int(remainder.pixel(x:2,y:0).a),127)
+        XCTAssertEqual(remainder.pixel(x:0,y:1),source.pixel(x:0,y:1))
+    }
+    func testSoftSelectionClipsPaintingAndConnectedFill() {
+        let mask=SelectionMask(width:3,height:2,values:[255,128,0, 0,0,255])
+        var painted=Raster(width:3,height:2,fill:.white),settings=DrawingSettings()
+        settings.color=NSColor.red;settings.size=20
+        painted.stroke(from:CGPoint(x:1,y:1),to:CGPoint(x:1,y:1),settings:settings,selectionMask:mask)
+        XCTAssertEqual(painted.pixel(x:0,y:0),Pixel(255,0,0))
+        XCTAssertEqual(painted.pixel(x:2,y:0),.white)
+        XCTAssertEqual(painted.pixel(x:2,y:1),Pixel(255,0,0))
+        XCTAssertEqual(Int(painted.pixel(x:1,y:0).g),127)
+        var filled=Raster(width:3,height:2,fill:.white)
+        filled.floodFill(x:0,y:0,color:Pixel(255,0,0),selectionMask:mask)
+        XCTAssertEqual(filled.pixel(x:0,y:0),Pixel(255,0,0))
+        XCTAssertEqual(filled.pixel(x:1,y:0),Pixel(255,127,127))
+        XCTAssertEqual(filled.pixel(x:2,y:1),.white)
+    }
+    func testWandSelectionConnectivityToleranceAndCombination() throws {
+        var raster=Raster(width:5,height:3,fill:.white)
+        for y in 0..<3 {raster.setPixel(x:2,y:y,Pixel(0,0,0))}
+        raster.setPixel(x:1,y:0,Pixel(248,248,248))
+        let exact=try XCTUnwrap(raster.colorSelection(at:.zero,tolerance:0))
+        XCTAssertFalse(exact.contains(CGPoint(x:1,y:0)));XCTAssertFalse(exact.contains(CGPoint(x:4,y:0)))
+        let tolerant=try XCTUnwrap(raster.colorSelection(at:.zero,tolerance:12))
+        XCTAssertEqual(tolerant.bounds,CGRect(x:0,y:0,width:2,height:3))
+        XCTAssertTrue(tolerant.contains(CGPoint(x:1,y:0)));XCTAssertFalse(tolerant.contains(CGPoint(x:2,y:0)))
+        let right=try XCTUnwrap(raster.colorSelection(at:CGPoint(x:4,y:0),tolerance:12))
+        let both=tolerant.combining(right,subtract:false)
+        XCTAssertTrue(both.contains(CGPoint(x:4,y:0)));XCTAssertFalse(both.contains(CGPoint(x:2,y:0)))
+        XCTAssertEqual(both.combining(right,subtract:true).values,tolerant.values)
+        XCTAssertTrue(raster.colorSelection(at:CGPoint(x:-1,y:0),tolerance:12)==nil)
+    }
+    func testSoftSelectionEditsUndoAndProjectRoundTrip() throws {
+        let document=MacPaintDocument(state:MacPaintState(width:3,height:2))
+        let mask=SelectionMask(width:3,height:2,values:[0,128,255,0,0,0])
+        let original=document.state.layers[0].raster.bytes
+        document.perform("Удалить фон"){$0.layers[0].raster.clear(rect:$0.rect,selectionMask:mask)}
+        let edited=document.state.layers[0].raster.bytes
+        let decoded=try ProjectCodec.decode(ProjectCodec.encode(document.state))
+        XCTAssertEqual(decoded.layers[0].raster.bytes,edited)
+        document.undo();XCTAssertEqual(document.state.layers[0].raster.bytes,original)
+        document.redo();XCTAssertEqual(document.state.layers[0].raster.bytes,edited)
+    }
     func fixture()->Raster{
         var image=Raster(width:3,height:2)
         image.setPixel(x:0,y:0,Pixel(255,0,0));image.setPixel(x:2,y:0,Pixel(0,255,0))
@@ -325,6 +426,11 @@ final class MacPaintCoreTests {
 
 let checks=MacPaintCoreTests()
 let cases:[(String,()throws->Void)]=[
+    ("Generated layer: atomic canvas expansion, undo/redo, original layers and layer limit",checks.testExpandingLayerIsOneUndoableEdit),
+    ("Soft selection: orientation, feathered alpha, cropped and cleared pixels",checks.testSoftSelectionPreservesOrientationAndAlpha),
+    ("Soft selection: paint and connected fill clipping",checks.testSoftSelectionClipsPaintingAndConnectedFill),
+    ("Magic wand: connected regions, tolerance, adding and excluding",checks.testWandSelectionConnectivityToleranceAndCombination),
+    ("Soft selection: project serialization and undo/redo",checks.testSoftSelectionEditsUndoAndProjectRoundTrip),
     ("CGImage orientation and alpha",checks.testCGImageRoundTripPreservesTopLeftAndAlpha),
     ("PNG file orientation",checks.testPNGAndFileImportPreserveOrientation),
     ("Finder clipboard: original file pixels, alpha and file URLs",checks.testFinderClipboardLoadsFileInsteadOfIcon),

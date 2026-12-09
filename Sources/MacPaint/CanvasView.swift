@@ -13,8 +13,12 @@ final class CanvasView: NSView {
     private let overlay = CanvasOverlayView()
     private var clipObserver: NSObjectProtocol?
     private weak var observedClip: NSClipView?
-    var selection: CGRect?
+    var selection: CGRect? { didSet { if selection == nil { selectionMask = nil } } }
     var selectionPath: CGPath?
+    var selectionMask: SelectionMask? { didSet { editor?.magicSelectionKey=nil; maskOutline = selectionMask?.outline(); needsDisplay = true } }
+    private var maskOutline: CGPath?
+    private var magicStroke: [CGPoint] = []
+    private var liftedSoftSelection: (raster:Raster, origin:CGPoint, mask:SelectionMask)?
     var floating: Raster? { didSet { cachedFloatingImage = nil } }
     private(set) var cachedFloatingImage: CGImage?
     private var start = CGPoint.zero
@@ -72,7 +76,7 @@ final class CanvasView: NSView {
         guard !visible.isEmpty else { return }
         presentation.updateViewport(rect:imageRect,viewport:visible,scale:window?.backingScaleFactor ?? 1)
         if overlay.frame != visible { overlay.frame=visible;overlay.setBoundsOrigin(visible.origin) }
-        overlay.isHidden=selection == nil && polygonPoints.isEmpty && !showGrid && !showRulers && hoverLocationInWindow == nil
+        overlay.isHidden=selection == nil && polygonPoints.isEmpty && magicStroke.isEmpty && !showGrid && !showRulers && hoverLocationInWindow == nil
         if !overlay.isHidden { overlay.needsDisplay=true }
     }
     override var isFlipped: Bool { true }
@@ -164,11 +168,11 @@ final class CanvasView: NSView {
         c.restoreGState()
         if let selection {
             c.saveGState(); c.translateBy(x:canvasOrigin.x,y:canvasOrigin.y); c.scaleBy(x:zoom,y:zoom)
-            let p = selectionPath ?? CGPath(rect:selection,transform:nil)
+            let p = maskOutline ?? selectionPath ?? CGPath(rect:selection,transform:nil)
             c.setLineWidth(1/zoom); c.setStrokeColor(NSColor.white.cgColor); c.addPath(p); c.strokePath()
             c.setLineDash(phase:0,lengths:[4/zoom,4/zoom]);c.setStrokeColor(NSColor.controlAccentColor.cgColor);c.addPath(p);c.strokePath()
             c.setLineDash(phase:0,lengths:[])
-            if selectionPath == nil {
+            if selectionPath == nil && selectionMask == nil {
                 for p in [selection.origin,CGPoint(x:selection.midX,y:selection.minY),CGPoint(x:selection.maxX,y:selection.minY),
                           CGPoint(x:selection.minX,y:selection.midY),CGPoint(x:selection.maxX,y:selection.midY),
                           CGPoint(x:selection.minX,y:selection.maxY),CGPoint(x:selection.midX,y:selection.maxY),CGPoint(x:selection.maxX,y:selection.maxY)] {
@@ -176,6 +180,17 @@ final class CanvasView: NSView {
                     c.setFillColor(NSColor.white.cgColor);c.fill(handle);c.setStrokeColor(NSColor.controlAccentColor.cgColor);c.stroke(handle)
                 }
             }
+            c.restoreGState()
+        }
+        if !magicStroke.isEmpty {
+            c.saveGState(); c.clip(to: r)
+            c.translateBy(x:canvasOrigin.x,y:canvasOrigin.y); c.scaleBy(x:zoom,y:zoom)
+            c.setStrokeColor(UI.blue.withAlphaComponent(0.65).cgColor)
+            c.setFillColor(UI.blue.withAlphaComponent(0.65).cgColor)
+            c.setLineWidth(editor.tool == .smartBrush ? max(4,editor.settings.size) : 1/zoom)
+            c.setLineCap(.round); c.setLineJoin(.round)
+            if editor.tool == .smartBox { c.stroke(dragRect(magicStroke[0],current)) }
+            else { c.move(to:magicStroke[0]); for point in magicStroke.dropFirst() { c.addLine(to:point) }; c.strokePath() }
             c.restoreGState()
         }
         if !polygonPoints.isEmpty {
@@ -211,6 +226,7 @@ final class CanvasView: NSView {
             let stamp=settings.stampPreview(at:p)
             if let selection {c.clip(to:selection)}
             if let selectionPath {c.addPath(selectionPath);c.clip()}
+            selectionMask?.clip(in: c)
             c.setAlpha(editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].opacity)
             c.interpolationQuality=zoom>=1 ? .none : .high
             c.translateBy(x:stamp.rect.minX,y:stamp.rect.maxY);c.scaleBy(x:1,y:-1)
@@ -277,6 +293,14 @@ final class CanvasView: NSView {
         if spaceDown || event.buttonNumber==2 {
             panning=true;panStart=event.locationInWindow;scrollStart=enclosingScrollView?.contentView.bounds.origin ?? .zero;NSCursor.closedHand.set();return
         }
+        guard !editor.isBusy else { return }
+        if [.objectSelect,.magicWand,.smartBox,.smartBrush].contains(editor.tool) {
+            guard editor.paintDocument.state.rect.contains(p) else { return }
+            if editor.tool == .objectSelect || editor.tool == .magicWand {
+                editor.magicSelect(seed:.point(p),modifiers:event.modifierFlags)
+            } else { magicStroke=[p]; dragging=true; needsDisplay=true }
+            return
+        }
         if editor.tool == .shape && editor.shape == .polygon {
             if event.clickCount>=2 && polygonPoints.count>=2 { finishPolygon();return }
             polygonPoints.append(p);needsDisplay=true;return
@@ -285,13 +309,13 @@ final class CanvasView: NSView {
             editor.paintDocument.begin("Кривая");baseRaster=editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster
             start=ends.0;last=ends.1;curveControl=p;dragging=true;previewCurve(control:p);return
         }
-        if [.select,.move].contains(editor.tool),let selection,selectionPath == nil {
+        if [.select,.move].contains(editor.tool),let selection,selectionPath == nil,selectionMask == nil {
             let handles=[selection.origin,CGPoint(x:selection.midX,y:selection.minY),CGPoint(x:selection.maxX,y:selection.minY),CGPoint(x:selection.minX,y:selection.midY),CGPoint(x:selection.maxX,y:selection.midY),CGPoint(x:selection.minX,y:selection.maxY),CGPoint(x:selection.midX,y:selection.maxY),CGPoint(x:selection.maxX,y:selection.maxY)]
             if let handle=handles.firstIndex(where:{hypot($0.x-p.x,$0.y-p.y)<7/zoom}) {
                 liftSelection();selectionStart=selection;resizeOriginal=floating;resizeHandle=handle;dragging=true;return
             }
         }
-        if [.select,.lasso,.move].contains(editor.tool), let selection, selection.contains(p), selectionPath?.contains(p) != false {
+        if [.select,.lasso,.move].contains(editor.tool), let selection, selection.contains(p), selectionPath?.contains(p) != false,selectionMask?.contains(p) != false {
             liftSelection();selectionStart=selection;pathStart=selectionPath;moving=true;dragging=true;return
         }
         commitFloating()
@@ -305,7 +329,7 @@ final class CanvasView: NSView {
         case .fill:
             guard editor.ensureEditableLayer() else{return}
             let color=Pixel(color:rightStroke ? editor.settings.secondary : editor.settings.color)
-            editor.paintDocument.perform("Заливка") { s in s.layers[s.activeIndex].raster.floodFill(x:Int(p.x),y:Int(p.y),color:color,tolerance:editor.fillTolerance,clip:selection,mask:selectionPath) }
+            editor.paintDocument.perform("Заливка") { s in s.layers[s.activeIndex].raster.floodFill(x:Int(p.x),y:Int(p.y),color:color,tolerance:editor.fillTolerance,clip:selection,mask:selectionPath,selectionMask:selectionMask) }
         case .magnifier: editor.setZoom(zoom * (rightStroke || event.modifierFlags.contains(.option) ? 0.5 : 2), anchor:p)
         case .text: addText(at:p)
         case .select:
@@ -330,6 +354,10 @@ final class CanvasView: NSView {
         }
         guard dragging else{return}
         let p=point(event);current=p;editor.updateCoordinates(p)
+        if !magicStroke.isEmpty {
+            if editor.tool == .smartBrush,let last=magicStroke.last,hypot(last.x-p.x,last.y-p.y)>=1 { magicStroke.append(p) }
+            needsDisplay=true;autoscroll(with:event);return
+        }
         if let handle=resizeHandle,let source=resizeOriginal {
             var x0=selectionStart.minX,y0=selectionStart.minY,x1=selectionStart.maxX,y1=selectionStart.maxY
             if [0,3,5].contains(handle){x0=round(p.x)};if [2,4,7].contains(handle){x1=round(p.x)}
@@ -356,7 +384,7 @@ final class CanvasView: NSView {
             else {
                 let end=constrained(p,event:event,line:[.line,.curve,.arc].contains(editor.shape));current=end
                 if let baseRaster { editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster=baseRaster }
-                editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.shape(editor.shape,rect:dragRect(start,end),from:start,to:end,settings:strokeSettings(),clip:selection,mask:selectionPath)
+                editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.shape(editor.shape,rect:dragRect(start,end),from:start,to:end,settings:strokeSettings(),clip:selection,mask:selectionPath,selectionMask:selectionMask)
                 invalidateImage()
             }
         default: paint(to:constrained(p,event:event,line:true),event:event)
@@ -368,6 +396,12 @@ final class CanvasView: NSView {
         guard let editor else{return}
         if panning { panning=false;NSCursor.openHand.set();return }
         guard dragging else{return};dragging=false
+        if let first=magicStroke.first {
+            let points=magicStroke;magicStroke=[];needsDisplay=true
+            if editor.tool == .smartBox { editor.magicSelect(seed:.box(dragRect(first,point(event)).intersection(editor.paintDocument.state.rect)),modifiers:event.modifierFlags) }
+            else { editor.magicSelect(seed:.scribble(points,max(4,editor.settings.size)),modifiers:event.modifierFlags) }
+            return
+        }
         if resizeHandle != nil { resizeHandle=nil;resizeOriginal=nil;editor.updateStatus();return }
         if moving { moving=false;editor.updateStatus();return }
         if editor.tool == .lasso { lasso.closeSubpath();selectionPath=lasso.copy();needsDisplay=true }
@@ -387,37 +421,54 @@ final class CanvasView: NSView {
     private func paint(to p:CGPoint,event:NSEvent) {
         guard let editor else{return}
         let pressure:CGFloat=event.subtype == .tabletPoint ? max(0.1,CGFloat(event.pressure)) : 1
-        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.stroke(from:last,to:p,settings:strokeSettings(),erasing:editor.tool == .eraser,clip:selection,mask:selectionPath,pressure:pressure)
+        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.stroke(from:last,to:p,settings:strokeSettings(),erasing:editor.tool == .eraser,clip:selection,mask:selectionPath,selectionMask:selectionMask,pressure:pressure)
         last=p;invalidateImage()
     }
     private func previewCurve(control:CGPoint) {
         guard let editor,let ends=curveEnds,let baseRaster else{return}
         let path=CGMutablePath();path.move(to:ends.0);path.addQuadCurve(to:ends.1,control:control)
         editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster=baseRaster
-        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.shape(.curve,rect:.zero,from:ends.0,to:ends.1,settings:strokeSettings(),clip:selection,mask:selectionPath,customPath:path)
+        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.shape(.curve,rect:.zero,from:ends.0,to:ends.1,settings:strokeSettings(),clip:selection,mask:selectionPath,selectionMask:selectionMask,customPath:path)
         invalidateImage()
     }
     func finishPolygon() {
         guard let editor,polygonPoints.count>=2 else{polygonPoints=[];return}
         let path=CGMutablePath();path.move(to:polygonPoints[0]);for p in polygonPoints.dropFirst(){path.addLine(to:p)};path.closeSubpath()
-        editor.paintDocument.perform("Многоугольник") { s in s.layers[s.activeIndex].raster.shape(.polygon,rect:.zero,from:.zero,to:.zero,settings:editor.settings,clip:selection,mask:selectionPath,customPath:path) }
+        editor.paintDocument.perform("Многоугольник") { s in s.layers[s.activeIndex].raster.shape(.polygon,rect:.zero,from:.zero,to:.zero,settings:editor.settings,clip:selection,mask:selectionPath,selectionMask:selectionMask,customPath:path) }
         polygonPoints=[];needsDisplay=true
     }
     func liftSelection() {
         guard floating == nil,let editor,let selection,editor.ensureEditableLayer() else{return}
         editor.paintDocument.begin("Переместить выделение")
-        floating=editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.cropped(to:selection,mask:selectionPath)
+        floating=editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.cropped(to:selection,mask:selectionPath,selectionMask:selectionMask)
+        if let mask=selectionMask,!editor.transparentSelection,let floating { liftedSoftSelection=(floating,selection.origin,mask) }
         if editor.transparentSelection, var image=floating {
             let background=Pixel(color:editor.settings.secondary)
             for y in 0..<image.height { for x in 0..<image.width { if image.pixel(x:x,y:y)==background{image.setPixel(x:x,y:y,.clear)} } };floating=image
         }
-        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.clear(rect:selection,mask:selectionPath);invalidateImage()
+        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.clear(rect:selection,mask:selectionPath,selectionMask:selectionMask)
+        if selectionMask != nil { selectionMask=nil;selectionPath=nil }
+        invalidateImage()
     }
     func commitFloating() {
         commitText();curveEnds=nil;curveControl=nil
         guard let floating,let selection,let editor else{return}
-        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.draw(floating,at:selection.origin)
-        self.floating=nil;editor.paintDocument.commit();invalidateImage()
+        if let lifted=liftedSoftSelection,lifted.origin == selection.origin,
+           lifted.raster.width == floating.width,lifted.raster.height == floating.height,lifted.raster.bytes == floating.bytes {
+            self.floating=nil;liftedSoftSelection=nil;editor.paintDocument.cancel()
+            selectionMask=lifted.mask;invalidateImage();return
+        }
+        var blend:CGBlendMode = .normal
+        var restoredMask:SelectionMask?
+        if let lifted=liftedSoftSelection,lifted.origin == selection.origin,
+           lifted.raster.width == floating.width,lifted.raster.height == floating.height,
+           stride(from:3,to:floating.bytes.count,by:4).allSatisfy({lifted.raster.bytes[$0] == floating.bytes[$0]}) {
+            // An in-place color edit recombines complementary coverage without a transparent seam.
+            blend = .plusLighter;restoredMask=lifted.mask
+        }
+        editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.draw(floating,at:selection.origin,blend:blend)
+        self.floating=nil;liftedSoftSelection=nil;editor.paintDocument.commit();invalidateImage()
+        if let restoredMask {selectionMask=restoredMask}
     }
     func finishEditing() {
         if !polygonPoints.isEmpty { finishPolygon() }
@@ -429,15 +480,31 @@ final class CanvasView: NSView {
     }
     func cancelSelection() {
         if floating != nil { editor?.paintDocument.cancel() }
-        floating=nil;selection=nil;selectionPath=nil;polygonPoints=[];curveEnds=nil;curveControl=nil;resizeHandle=nil;resizeOriginal=nil
+        floating=nil;liftedSoftSelection=nil;selection=nil;selectionPath=nil;polygonPoints=[];magicStroke=[];curveEnds=nil;curveControl=nil;resizeHandle=nil;resizeOriginal=nil
         textEditor?.removeFromSuperview();textEditor=nil;invalidateImage()
     }
-    func selectAll() { commitFloating();selection=editor?.paintDocument.state.rect;selectionPath=nil;needsDisplay=true }
+    func selectAll() { commitFloating();selectionMask=nil;selection=editor?.paintDocument.state.rect;selectionPath=nil;needsDisplay=true }
+    func applySelectionMask(_ mask:SelectionMask) {
+        commitFloating();selectionPath=nil
+        selection=mask.bounds.isNull ? nil : mask.bounds
+        selectionMask=mask.bounds.isNull ? nil : mask
+        needsDisplay=true;editor?.updateStatus()
+    }
+    func currentSelectionMask() -> SelectionMask? {
+        if let selectionMask { return selectionMask }
+        guard let selection,let state=editor?.paintDocument.state else { return nil }
+        var coverage=Raster(width:state.width,height:state.height)
+        coverage.withContext { context in
+            if let selectionPath {context.addPath(selectionPath);context.clip()}
+            context.setFillColor(NSColor.white.cgColor);context.fill(selection)
+        }
+        return try? SelectionMask(grayscaleImage:coverage.image(),width:state.width,height:state.height)
+    }
     func selectedImage() -> Raster? {
         guard let editor else{return nil}
         if let floating{return floating}
         let layer=editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster
-        return selection.map{layer.cropped(to:$0,mask:selectionPath)} ?? layer
+        return selection.map{layer.cropped(to:$0,mask:selectionPath,selectionMask:selectionMask)} ?? layer
     }
     func copySelection() {
         commitText();guard let image=selectedImage() else{return}
@@ -449,10 +516,11 @@ final class CanvasView: NSView {
     func deleteSelection() {
         guard let editor else{return}
         if floating != nil {
-            floating=nil;editor.paintDocument.commit();selection=nil;selectionPath=nil;invalidateImage();return
+            floating=nil;liftedSoftSelection=nil;editor.paintDocument.commit();selection=nil;selectionPath=nil;invalidateImage();return
         }
-        let r=selection ?? editor.paintDocument.state.rect,mask=selectionPath
-        editor.paintDocument.perform("Удалить выделение") { s in s.layers[s.activeIndex].raster.clear(rect:r,mask:mask) }
+        guard !editor.isBusy,editor.ensureEditableLayer() else{return}
+        let r=selection ?? editor.paintDocument.state.rect,mask=selectionPath,alphaMask=selectionMask
+        editor.paintDocument.perform("Удалить выделение") { s in s.layers[s.activeIndex].raster.clear(rect:r,mask:mask,selectionMask:alphaMask) }
         selection=nil;selectionPath=nil
     }
     func paste(_ raster:Raster) {
@@ -491,13 +559,16 @@ final class CanvasView: NSView {
         }
         editor.updateStatus(L("Текст: ⌘Enter — применить, Esc — отменить"))
     }
+    func addRecognizedText(_ text:String,at point:CGPoint) {
+        editor?.setTool(.text);addText(at:point);textEditor?.string=text
+    }
     func commitText() {
         guard let textEditor,let editor else{return}
         let text=textEditor.string,frame=textEditor.frame
         let r=CGRect(x:(frame.minX-canvasOrigin.x)/zoom+4/zoom,y:(frame.minY-canvasOrigin.y)/zoom+4/zoom,width:frame.width/zoom-8/zoom,height:frame.height/zoom-8/zoom)
         textEditor.removeFromSuperview();self.textEditor=nil
         if !text.isEmpty {
-            editor.paintDocument.perform("Текст") { s in s.layers[s.activeIndex].raster.text(text,rect:r,font:editor.currentFont,color:editor.settings.color.withAlphaComponent(editor.settings.opacity),alignment:editor.textAlignment,underline:editor.textUnderline,background:editor.textOpaque ? editor.settings.secondary : nil,clip:selection,mask:selectionPath) }
+            editor.paintDocument.perform("Текст") { s in s.layers[s.activeIndex].raster.text(text,rect:r,font:editor.currentFont,color:editor.settings.color.withAlphaComponent(editor.settings.opacity),alignment:editor.textAlignment,underline:editor.textUnderline,background:editor.textOpaque ? editor.settings.secondary : nil,clip:selection,mask:selectionPath,selectionMask:selectionMask) }
         }
         window?.makeFirstResponder(self)
     }
@@ -520,6 +591,7 @@ final class CanvasView: NSView {
     }
     override func keyDown(with event:NSEvent) {
         guard let editor else{return}
+        if editor.isBusy { if event.keyCode==53 { editor.magicTask?.cancel() };return }
         if event.keyCode==49 { spaceDown=true;needsDisplay=true;NSCursor.openHand.set();return }
         if event.keyCode==53 { cancelSelection();return }
         if event.keyCode==36 { finishEditing();return }
@@ -531,7 +603,7 @@ final class CanvasView: NSView {
             selection=selection?.offsetBy(dx:dx,dy:dy)
             if let path=selectionPath { var t=CGAffineTransform(translationX:dx,y:dy);selectionPath=path.copy(using:&t) };needsDisplay=true;return
         }
-        let physical:[UInt16:String]=[46:"m",37:"l",9:"v",35:"p",11:"b",5:"g",17:"t",14:"e",34:"i",6:"z",32:"u",7:"x",2:"d",33:"[",30:"]"]
+        let physical:[UInt16:String]=[46:"m",37:"l",9:"v",35:"p",11:"b",5:"g",17:"t",14:"e",34:"i",6:"z",32:"u",7:"x",2:"d",33:"[",30:"]",31:"o",13:"w",12:"q",1:"s"]
         if let c=physical[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() {
             if c=="[" { editor.setBrushSize(max(1,editor.settings.size-1));return }
             if c=="]" { editor.setBrushSize(min(300,editor.settings.size+1));return }

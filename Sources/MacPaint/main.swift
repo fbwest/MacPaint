@@ -30,7 +30,17 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
             if a.runModal() == .alertFirstButtonReturn,let data=try? Data(contentsOf:EditorController.recoveryURL),let state=try? ProjectCodec.decode(data){editor.replaceDocument(state);editor.paintDocument.markRecovered();editor.refreshAll()}
             else{try? FileManager.default.removeItem(at:EditorController.recoveryURL)}
         }
-        if let index=CommandLine.arguments.firstIndex(of:"--localization-checks"),CommandLine.arguments.count>index+1 {
+        if let index=CommandLine.arguments.firstIndex(of:"--object-checks"),CommandLine.arguments.count>index+1 {
+            Task { @MainActor in
+                do {try await ObjectSelectionVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil)}
+                catch {fputs("Object selection verification failed: \(error)\n",stderr);exit(1)}
+            }
+        } else if let index=CommandLine.arguments.firstIndex(of:"--magic-checks"),CommandLine.arguments.count>index+1 {
+            Task { @MainActor in
+                do {try await MagicVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil)}
+                catch {fputs("Magic verification failed: \(error)\n",stderr);exit(1)}
+            }
+        } else if let index=CommandLine.arguments.firstIndex(of:"--localization-checks"),CommandLine.arguments.count>index+1 {
             DispatchQueue.main.asyncAfter(deadline:.now()+0.7) { [weak self] in
                 guard let self else{return}
                 do {try LocalizationVerification.run(editor:self.editor,folder:URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true));NSApp.terminate(nil)}
@@ -61,11 +71,11 @@ final class AppDelegate:NSObject,NSApplicationDelegate {
         app.addItem(withTitle:L("Показать все"),action:#selector(NSApplication.unhideAllApplications(_:)),keyEquivalent:"")
         app.addItem(.separator());app.addItem(withTitle:L("Завершить MacPaint"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let appRoot=NSMenuItem();appRoot.submenu=app;main.addItem(appRoot)
-        for menu in [editor.fileMenu(),editor.editMenu(),editor.imageMenu(),editor.layersMenu(),editor.viewMenu()]{let item=NSMenuItem();item.title=menu.title;item.submenu=menu;main.addItem(item)}
+        for menu in [editor.fileMenu(),editor.editMenu(),editor.imageMenu(),editor.magicMenu(),editor.layersMenu(),editor.viewMenu()]{let item=NSMenuItem();item.title=menu.title;item.submenu=menu;main.addItem(item)}
         let help=NSMenu(title:L("Справка"));help.addItem(editor.item(L("Инструменты и сочетания клавиш"),#selector(EditorController.helpAction(_:)),"?"));let helpItem=NSMenuItem();helpItem.title=L("Справка");helpItem.submenu=help;main.addItem(helpItem);NSApp.helpMenu=help
         NSApp.mainMenu=main
     }
-    @objc func about(_ sender:Any?){NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"MacPaint",.applicationIcon:NSApp.applicationIconImage!,.applicationVersion:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2",.version:"Apple Silicon · macOS 14+",.credits:NSAttributedString(string:L("Независимый нативный редактор изображений.\nЗнакомые инструменты Paint на вашем Mac.\nНе является продуктом Microsoft."))])}
+    @objc func about(_ sender:Any?){NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"MacPaint",.applicationIcon:NSApp.applicationIconImage!,.applicationVersion:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3",.version:"Apple Silicon · macOS 14+",.credits:NSAttributedString(string:L("Независимый нативный редактор изображений.\nЗнакомые инструменты Paint на вашем Mac.\nНе является продуктом Microsoft."))])}
     func application(_ sender:NSApplication,openFiles filenames:[String]){if let first=filenames.first{let url=URL(fileURLWithPath:first);if editor != nil{editor.openDocument(url)}else{pendingURL=url}};sender.reply(toOpenOrPrint:.success)}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{guard let editor else{return .terminateNow};editor.canvas.finishEditing();if editor.discardConfirmedForClose || editor.confirmDiscard(){editor.recoveryWork?.cancel();try? FileManager.default.removeItem(at:EditorController.recoveryURL);return .terminateNow};return .terminateCancel}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
