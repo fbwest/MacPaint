@@ -188,6 +188,8 @@ public struct Raster {
         guard x >= 0, y >= 0, x < width, y < height else { return }
         let target = pixel(x: x, y: y)
         if target == color { return }
+        let seed = (y * width + x) * 4
+        let background = (0..<4).map { Int(bytes[seed+$0]) }
         var visited = [UInt8](repeating: 0, count: width * height)
         var queue = [y * width + x]; visited[queue[0]] = 1
         var cursor = 0
@@ -197,18 +199,92 @@ public struct Raster {
             if let clip, !clip.contains(point) { continue }
             if let mask, !mask.contains(point) { continue }
             if let selectionMask, !selectionMask.contains(point) { continue }
-            let p = pixel(x: px, y: py)
-            guard abs(Int(p.r)-Int(target.r)) <= tolerance, abs(Int(p.g)-Int(target.g)) <= tolerance,
-                  abs(Int(p.b)-Int(target.b)) <= tolerance, abs(Int(p.a)-Int(target.a)) <= tolerance else { continue }
-            if let selectionMask {
-                let coverage = Int(selectionMask.values[n]), inverse = 255-coverage, i = n*4, alpha = Int(color.a)
-                for (offset, channel) in [color.r, color.g, color.b].enumerated() {
-                    bytes[i+offset] = UInt8((Int(channel)*alpha/255*coverage + Int(bytes[i+offset])*inverse)/255)
-                }
-                bytes[i+3] = UInt8((alpha*coverage + Int(bytes[i+3])*inverse)/255)
-            } else { setPixel(x: px, y: py, color) }
+            // Compare premultiplied channels: a nearly transparent colored edge
+            // must be close to clear, regardless of its unassociated RGB color.
+            guard (0..<4).allSatisfy({ abs(Int(bytes[n*4+$0])-background[$0]) <= tolerance }) else { continue }
+            visited[n] = 2
             for next in [px > 0 ? n-1 : -1, px+1 < width ? n+1 : -1, py > 0 ? n-width : -1, py+1 < height ? n+width : -1] {
                 if next >= 0 && visited[next] == 0 { visited[next] = 1; queue.append(next) }
+            }
+        }
+
+        // Find mixed pixels on the region's edge before changing any source pixels.
+        // A flat outline beyond the edge supplies the other color in the mixture.
+        // Only this one-pixel fringe is corrected; it never becomes a flood seed.
+        let alpha = Int(color.a)
+        let replacement = [Int(color.r)*alpha/255, Int(color.g)*alpha/255, Int(color.b)*alpha/255, alpha]
+        var fringe: [(index: Int, channels: [Int])] = []
+        for n in queue where visited[n] == 2 {
+            let px = n % width, py = n / width
+            for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
+                let ex = px+dx, ey = py+dy
+                guard ex >= 0, ey >= 0, ex < width, ey < height else { continue }
+                let edge = ey*width+ex
+                guard visited[edge] < 2 else { continue }
+                visited[edge] = 3
+                let point = CGPoint(x: CGFloat(ex)+0.5, y: CGFloat(ey)+0.5)
+                if let clip, !clip.contains(point) { continue }
+                if let mask, !mask.contains(point) { continue }
+                if let selectionMask, !selectionMask.contains(point) { continue }
+                var bestContrast = 0, corrected: [Int] = []
+                for sy in -1...1 { for sx in -1...1 where sx != 0 || sy != 0 {
+                    // Look away from a filled neighbor toward a stable outline.
+                    let ix = ex-sx, iy = ey-sy, ox = ex+sx, oy = ey+sy, fx = ex+2*sx, fy = ey+2*sy
+                    guard ix >= 0, iy >= 0, ix < width, iy < height, visited[iy*width+ix] == 2,
+                          ox >= 0, oy >= 0, ox < width, oy < height,
+                          fx >= 0, fy >= 0, fx < width, fy < height,
+                          visited[oy*width+ox] != 2, visited[fy*width+fx] != 2 else { continue }
+                    let outline = (oy*width+ox)*4, farther = (fy*width+fx)*4
+                    guard (0..<4).allSatisfy({ abs(Int(bytes[outline+$0])-Int(bytes[farther+$0])) <= 2 }) else { continue }
+                    let channel = (0..<4).max { abs(Int(bytes[outline+$0])-background[$0]) < abs(Int(bytes[outline+$1])-background[$1]) }!
+                    let delta = Int(bytes[outline+channel])-background[channel], contrast = abs(delta)
+                    guard contrast >= 32, contrast > bestContrast else { continue }
+                    let fraction = Double(Int(bytes[edge*4+channel])-background[channel])/Double(delta)
+                    guard fraction > 0, fraction < 1,
+                          (0..<4).allSatisfy({
+                              let expected = Double(background[$0])+fraction*Double(Int(bytes[outline+$0])-background[$0])
+                              return abs(Double(bytes[edge*4+$0])-expected) <= 2
+                          }) else { continue }
+                    bestContrast = contrast
+                    corrected = (0..<4).map { channel in
+                        Int((Double(bytes[outline+channel])*fraction+Double(replacement[channel])*(1-fraction)).rounded())
+                    }
+                } }
+                if bestContrast == 0, target.a == 0, bytes[edge*4+3] > 0, bytes[edge*4+3] < 255 {
+                    // A one-pixel transparent contour may have no opaque samples.
+                    // Paint behind its coverage, using the clear pixels on each
+                    // side to keep the exterior side of the contour transparent.
+                    var inside = 0.0, outside = 0.0
+                    for sy in -1...1 { for sx in -1...1 where sx != 0 || sy != 0 {
+                        let nx = ex+sx, ny = ey+sy
+                        guard nx >= 0, ny >= 0, nx < width, ny < height else { continue }
+                        let neighbor = ny*width+nx
+                        let weight = sx == 0 || sy == 0 ? 1.0 : 0.7071067811865476
+                        if visited[neighbor] == 2 { inside += weight }
+                        else if bytes[neighbor*4+3] == 0 { outside += weight }
+                    } }
+                    if inside > 0 {
+                        let coverage = max(0, min(1, 2*inside/(inside+outside)-0.5))
+                        let uncovered = Double(255-Int(bytes[edge*4+3]))/255*coverage
+                        corrected = (0..<4).map { channel in
+                            Int((Double(bytes[edge*4+channel])+Double(replacement[channel])*uncovered).rounded())
+                        }
+                        fringe.append((edge, corrected))
+                    }
+                }
+                if bestContrast > 0 { fringe.append((edge, corrected)) }
+            } }
+        }
+        for edge in fringe {
+            let i = edge.index*4, coverage = Int(selectionMask?.values[edge.index] ?? 255), inverse = 255-coverage
+            for channel in 0..<4 {
+                bytes[i+channel] = UInt8((edge.channels[channel]*coverage+Int(bytes[i+channel])*inverse)/255)
+            }
+        }
+        for n in queue where visited[n] == 2 {
+            let i = n*4, coverage = Int(selectionMask?.values[n] ?? 255), inverse = 255-coverage
+            for channel in 0..<4 {
+                bytes[i+channel] = UInt8((replacement[channel]*coverage+Int(bytes[i+channel])*inverse)/255)
             }
         }
     }

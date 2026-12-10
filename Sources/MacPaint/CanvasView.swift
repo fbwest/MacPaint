@@ -18,6 +18,7 @@ final class CanvasView: NSView {
     var selectionMask: SelectionMask? { didSet { editor?.magicSelectionKey=nil; maskOutline = selectionMask?.outline(); needsDisplay = true } }
     private var maskOutline: CGPath?
     private var magicStroke: [CGPoint] = []
+    private var magicStrokeSize: CGFloat = 1
     private var liftedSoftSelection: (raster:Raster, origin:CGPoint, mask:SelectionMask)?
     var floating: Raster? { didSet { cachedFloatingImage = nil } }
     private(set) var cachedFloatingImage: CGImage?
@@ -185,12 +186,25 @@ final class CanvasView: NSView {
         if !magicStroke.isEmpty {
             c.saveGState(); c.clip(to: r)
             c.translateBy(x:canvasOrigin.x,y:canvasOrigin.y); c.scaleBy(x:zoom,y:zoom)
-            c.setStrokeColor(UI.blue.withAlphaComponent(0.65).cgColor)
-            c.setFillColor(UI.blue.withAlphaComponent(0.65).cgColor)
-            c.setLineWidth(editor.tool == .smartBrush ? max(4,editor.settings.size) : 1/zoom)
+            if editor.tool == .smartRemove {
+                if let selection {c.clip(to:selection)}
+                if let selectionPath {c.addPath(selectionPath);c.clip()}
+                selectionMask?.clip(in:c)
+            }
+            let color=editor.tool == .smartRemove ? NSColor.systemPink : UI.blue
+            c.setStrokeColor(color.withAlphaComponent(0.65).cgColor)
+            c.setFillColor(color.withAlphaComponent(0.65).cgColor)
+            c.setLineWidth([.smartBrush,.smartRemove].contains(editor.tool) ? magicStrokeSize : 1/zoom)
             c.setLineCap(.round); c.setLineJoin(.round)
             if editor.tool == .smartBox { c.stroke(dragRect(magicStroke[0],current)) }
-            else { c.move(to:magicStroke[0]); for point in magicStroke.dropFirst() { c.addLine(to:point) }; c.strokePath() }
+            else {
+                let first=magicStroke[0],size=magicStrokeSize
+                c.setAlpha(0.65);c.beginTransparencyLayer(auxiliaryInfo:nil)
+                c.setAlpha(1);c.setStrokeColor(color.cgColor);c.setFillColor(color.cgColor)
+                c.fillEllipse(in:CGRect(x:first.x-size/2,y:first.y-size/2,width:size,height:size))
+                c.move(to:first); for point in magicStroke.dropFirst() { c.addLine(to:point) }; c.strokePath()
+                c.endTransparencyLayer()
+            }
             c.restoreGState()
         }
         if !polygonPoints.isEmpty {
@@ -204,7 +218,7 @@ final class CanvasView: NSView {
     private func drawToolPreview(in c:CGContext) {
         guard let editor,let location=hoverLocationInWindow,window?.isKeyWindow == true,
               !spaceDown,!panning,!hoverModifiers.contains(.option),textEditor == nil,
-              [.brush,.pencil,.eraser].contains(editor.tool),
+              [.brush,.pencil,.eraser,.smartRemove].contains(editor.tool),
               editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].visible,
               !editor.isBusy else{return}
         let viewPoint=convert(location,from:nil)
@@ -215,7 +229,11 @@ final class CanvasView: NSView {
         c.saveGState();defer{c.restoreGState()}
         c.clip(to:imageRect)
         c.translateBy(x:canvasOrigin.x,y:canvasOrigin.y);c.scaleBy(x:zoom,y:zoom)
-        if editor.tool == .eraser {
+        if editor.tool == .smartRemove {
+            let size=max(1,settings.size),rect=CGRect(x:p.x-size/2,y:p.y-size/2,width:size,height:size)
+            c.setStrokeColor(NSColor.white.cgColor);c.setLineWidth(3/zoom);c.strokeEllipse(in:rect)
+            c.setStrokeColor(NSColor.systemPink.cgColor);c.setLineWidth(1/zoom);c.strokeEllipse(in:rect)
+        } else if editor.tool == .eraser {
             // Match the rounded pixel coordinates of the square eraser stamp.
             let size=max(1,settings.size)
             let rect=CGRect(x:round(p.x-size/2),y:round(p.y-size/2),width:ceil(size),height:ceil(size))
@@ -294,11 +312,15 @@ final class CanvasView: NSView {
             panning=true;panStart=event.locationInWindow;scrollStart=enclosingScrollView?.contentView.bounds.origin ?? .zero;NSCursor.closedHand.set();return
         }
         guard !editor.isBusy else { return }
-        if [.objectSelect,.magicWand,.smartBox,.smartBrush].contains(editor.tool) {
+        if [.objectSelect,.magicWand,.smartBox,.smartBrush,.smartRemove].contains(editor.tool) {
             guard editor.paintDocument.state.rect.contains(p) else { return }
+            if editor.tool == .smartRemove {
+                guard editor.ensureEditableLayer() else { return }
+                commitFloating()
+            }
             if editor.tool == .objectSelect || editor.tool == .magicWand {
                 editor.magicSelect(seed:.point(p),modifiers:event.modifierFlags)
-            } else { magicStroke=[p]; dragging=true; needsDisplay=true }
+            } else { magicStroke=[p];magicStrokeSize=max(editor.tool == .smartRemove ? 1 : 4,editor.settings.size); dragging=true; needsDisplay=true }
             return
         }
         if editor.tool == .shape && editor.shape == .polygon {
@@ -355,7 +377,7 @@ final class CanvasView: NSView {
         guard dragging else{return}
         let p=point(event);current=p;editor.updateCoordinates(p)
         if !magicStroke.isEmpty {
-            if editor.tool == .smartBrush,let last=magicStroke.last,hypot(last.x-p.x,last.y-p.y)>=1 { magicStroke.append(p) }
+            if [.smartBrush,.smartRemove].contains(editor.tool),let last=magicStroke.last,hypot(last.x-p.x,last.y-p.y)>=1 { magicStroke.append(p) }
             needsDisplay=true;autoscroll(with:event);return
         }
         if let handle=resizeHandle,let source=resizeOriginal {
@@ -397,9 +419,12 @@ final class CanvasView: NSView {
         if panning { panning=false;NSCursor.openHand.set();return }
         guard dragging else{return};dragging=false
         if let first=magicStroke.first {
-            let points=magicStroke;magicStroke=[];needsDisplay=true
-            if editor.tool == .smartBox { editor.magicSelect(seed:.box(dragRect(first,point(event)).intersection(editor.paintDocument.state.rect)),modifiers:event.modifierFlags) }
-            else { editor.magicSelect(seed:.scribble(points,max(4,editor.settings.size)),modifiers:event.modifierFlags) }
+            var points=magicStroke
+            let end=point(event);if points.last != end {points.append(end)}
+            magicStroke=[];needsDisplay=true
+            if editor.tool == .smartRemove {editor.smartRemove(points:points,size:magicStrokeSize)}
+            else if editor.tool == .smartBox { editor.magicSelect(seed:.box(dragRect(first,end).intersection(editor.paintDocument.state.rect)),modifiers:event.modifierFlags) }
+            else { editor.magicSelect(seed:.scribble(points,magicStrokeSize),modifiers:event.modifierFlags) }
             return
         }
         if resizeHandle != nil { resizeHandle=nil;resizeOriginal=nil;editor.updateStatus();return }
@@ -476,11 +501,12 @@ final class CanvasView: NSView {
     }
     func prepareForToolChange() {
         if !polygonPoints.isEmpty { finishPolygon() }
+        if !magicStroke.isEmpty {magicStroke=[];dragging=false}
         commitFloating();needsDisplay=true
     }
     func cancelSelection() {
         if floating != nil { editor?.paintDocument.cancel() }
-        floating=nil;liftedSoftSelection=nil;selection=nil;selectionPath=nil;polygonPoints=[];magicStroke=[];curveEnds=nil;curveControl=nil;resizeHandle=nil;resizeOriginal=nil
+        floating=nil;liftedSoftSelection=nil;selection=nil;selectionPath=nil;polygonPoints=[];magicStroke=[];dragging=false;curveEnds=nil;curveControl=nil;resizeHandle=nil;resizeOriginal=nil
         textEditor?.removeFromSuperview();textEditor=nil;invalidateImage()
     }
     func selectAll() { commitFloating();selectionMask=nil;selection=editor?.paintDocument.state.rect;selectionPath=nil;needsDisplay=true }
@@ -593,7 +619,10 @@ final class CanvasView: NSView {
         guard let editor else{return}
         if editor.isBusy { if event.keyCode==53 { editor.magicTask?.cancel() };return }
         if event.keyCode==49 { spaceDown=true;needsDisplay=true;NSCursor.openHand.set();return }
-        if event.keyCode==53 { cancelSelection();return }
+        if event.keyCode==53 {
+            if !magicStroke.isEmpty {magicStroke=[];dragging=false;needsDisplay=true;editor.updateStatus();return}
+            cancelSelection();return
+        }
         if event.keyCode==36 { finishEditing();return }
         if event.keyCode==51 || event.keyCode==117 { deleteSelection();return }
         if [123,124,125,126].contains(event.keyCode),selection != nil {

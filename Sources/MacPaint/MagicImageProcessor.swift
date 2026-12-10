@@ -113,6 +113,12 @@ actor MagicImageProcessor {
         return mask
     }
 
+    func removeDetails(raster: Raster, points: [CGPoint], size: CGFloat, clipping: SelectionMask?) throws -> Raster {
+        try Task.checkCancellation()
+        let mask=try SelectionMask.removalStroke(width:raster.width,height:raster.height,points:points,size:size,clipping:clipping)
+        return try raster.removingDetails(mask:mask,checkCancellation:{try Task.checkCancellation()})
+    }
+
     func background(raster: Raster, key: MagicSourceKey, mask selectedMask: SelectionMask?, effect: MagicBackground) throws -> Raster {
         let mask = try selectedMask ?? foregroundMask(image: raster.image(), key: key)
         return try renderBackground(raster: raster, mask: mask, effect: effect)

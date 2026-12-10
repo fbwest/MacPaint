@@ -449,6 +449,7 @@ final class EditorController:NSWindowController,NSWindowDelegate,NSMenuItemValid
         case #selector(magicWandAction(_:)):item.state=tool == .magicWand ? .on : .off;return true
         case #selector(smartBoxAction(_:)):item.state=tool == .smartBox ? .on : .off;return MagicImageProcessor.supportsIterativeSelection
         case #selector(smartBrushAction(_:)):item.state=tool == .smartBrush ? .on : .off;return MagicImageProcessor.supportsIterativeSelection
+        case #selector(smartRemoveAction(_:)):item.state=tool == .smartRemove ? .on : .off;return true
         case #selector(generateImageAction(_:)):return Self.imagePlaygroundAvailable && paintDocument.canAddLayer()
         case #selector(objectToLayerAction(_:)):return paintDocument.canAddLayer()
         case #selector(undoAction(_:)):item.title=paintDocument.canUndo ? L("Отменить: %@",L(paintDocument.undoName)) : L("Отменить");return paintDocument.canUndo

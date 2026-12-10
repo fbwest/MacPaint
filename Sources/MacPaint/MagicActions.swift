@@ -28,13 +28,13 @@ extension EditorController {
         remove.identifier = NSUserInterfaceItemIdentifier("magic.removeBackground")
         let select = ActionButton(L("Выделить объект"), symbol:MacPaintTool.objectSelect.symbol, tip:L("Выделить объект (O)"), width:160, height:25) { [weak self] in self?.objectSelectAction(nil) }
         select.identifier = NSUserInterfaceItemIdentifier("magic.selectObject"); toolButtons[.objectSelect] = select
-        for button in [remove, select] { button.alignTitleToIconColumn() }
-        let layer = ActionButton(symbol:"square.on.square", tip:L("Объект на новый слой"), width:48, height:25, isMomentary:true) { [weak self] in self?.objectToLayerAction(nil) }
-        let text = ActionButton(symbol:"text.viewfinder", tip:L("Распознать текст…"), width:48, height:25, isMomentary:true) { [weak self] in self?.recognizeTextAction(nil) }
-        let more = ActionButton(symbol:"ellipsis", tip:L("Все инструменты магии"), width:48, height:25, isMomentary:true) { [weak self] in guard let self else{return};self.popup(self.magicMenu()) }
-        magicButtons = [remove, select, layer, text, more]
+        let erase = ActionButton(L("Умное удаление"), symbol:MacPaintTool.smartRemove.symbol, tip:L("Умное удаление (R) — закрасьте деталь целиком, фон восстановится после мазка"), width:132, height:25) { [weak self] in self?.smartRemoveAction(nil) }
+        erase.identifier = NSUserInterfaceItemIdentifier("magic.smartRemove"); toolButtons[.smartRemove] = erase
+        for button in [remove, select, erase] { button.alignTitleToIconColumn() }
+        let more = ActionButton(symbol:"ellipsis", tip:L("Все инструменты магии"), width:25, height:25, isMomentary:true) { [weak self] in guard let self else{return};self.popup(self.magicMenu()) }
+        magicButtons = [remove, select, erase, more]
         for button in magicButtons { button.contentTintColor = .labelColor }
-        return UI.column([remove, select, UI.row([layer,text,more],spacing:8)], spacing:3)
+        return UI.column([remove, select, UI.row([erase,more],spacing:3)], spacing:3)
     }
 
     func magicMenu() -> NSMenu {
@@ -43,11 +43,13 @@ extension EditorController {
             ("Выделить объект",#selector(objectSelectAction(_:)),.objectSelect),
             ("Волшебная палочка",#selector(magicWandAction(_:)),.magicWand),
             ("Умная рамка",#selector(smartBoxAction(_:)),.smartBox),
-            ("Умная кисть",#selector(smartBrushAction(_:)),.smartBrush)
+            ("Умная кисть",#selector(smartBrushAction(_:)),.smartBrush),
+            ("Умное удаление",#selector(smartRemoveAction(_:)),.smartRemove)
         ]
         for (title,action,tool) in tools {
             let entry = item(L(title),action); entry.image = UI.symbol(tool.symbol); entry.state = self.tool == tool ? .on : .off
             if tool == .smartBox || tool == .smartBrush { entry.toolTip = L("macOS 27+: выделение по рамке или мазку. При первом использовании загружается модель.") }
+            if tool == .smartRemove { entry.toolTip = L("Умное удаление (R) — закрасьте деталь целиком, фон восстановится после мазка") }
             menu.addItem(entry)
         }
         menu.addItem(item(L("Выделить передний план"),#selector(selectForegroundAction(_:))))
@@ -78,6 +80,7 @@ extension EditorController {
         case .objectSelect: return L("Щёлкните объект · Shift — добавить · Option — исключить · V — переместить")
         case .smartBox: return L("Обведите объект рамкой · O — уточнить щелчками · V — переместить")
         case .smartBrush: return L("Проведите кистью по объекту · размер кисти задаётся выше · O — уточнить")
+        case .smartRemove: return L("Закрасьте деталь целиком · [ / ] — размер · Esc — отменить · ⌘Z — вернуть")
         case .magicWand: return L("Щёлкните цвет · допуск задаётся выше · Shift — добавить · Option — исключить")
         default: return nil
         }
@@ -87,6 +90,19 @@ extension EditorController {
     @objc func magicWandAction(_ sender: Any?) { setTool(.magicWand) }
     @objc func smartBoxAction(_ sender: Any?) { setTool(.smartBox) }
     @objc func smartBrushAction(_ sender: Any?) { setTool(.smartBrush) }
+    @objc func smartRemoveAction(_ sender: Any?) { setTool(.smartRemove) }
+
+    func smartRemove(points: [CGPoint], size: CGFloat) {
+        let processor=magicProcessor
+        runMagic(message:L("Восстановление фона… Esc — отменить"),operation: { snapshot in
+            try await processor.removeDetails(raster:snapshot.raster,points:points,size:size,clipping:snapshot.selectionMask)
+        }) { editor,_,result in
+            // Keep the selection for the next stroke; every completed stroke is one history entry.
+            guard result.bytes != editor.paintDocument.state.layers[editor.paintDocument.state.activeIndex].raster.bytes else {return}
+            editor.paintDocument.perform("Умное удаление") { state in state.layers[state.activeIndex].raster=result }
+            editor.updateStatus()
+        }
+    }
 
     func runMagic<Result>(message: String, operation: @escaping (MagicSnapshot) async throws -> Result,
                           completion: @escaping (EditorController, MagicSnapshot, Result) -> Void) {

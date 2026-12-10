@@ -2,7 +2,7 @@ import AppKit
 
 public enum MacPaintTool: String, CaseIterable {
     case select, lasso, move, pencil, brush, fill, text, eraser, eyedropper, magnifier, shape
-    case objectSelect, magicWand, smartBox, smartBrush
+    case objectSelect, magicWand, smartBox, smartBrush, smartRemove
     public var isSelection: Bool { [.select, .lasso, .move, .objectSelect, .magicWand, .smartBox, .smartBrush].contains(self) }
     public var title:String {L(titleKey)}
     public var titleKey: String {
@@ -13,6 +13,7 @@ public enum MacPaintTool: String, CaseIterable {
         case .eyedropper: return "Пипетка"; case .magnifier: return "Лупа"; case .shape: return "Фигура"
         case .objectSelect: return "Выделить объект"; case .magicWand: return "Волшебная палочка"
         case .smartBox: return "Умная рамка"; case .smartBrush: return "Умная кисть"
+        case .smartRemove: return "Умное удаление"
         }
     }
     public var symbol: String {
@@ -23,6 +24,7 @@ public enum MacPaintTool: String, CaseIterable {
         case .magnifier: return "plus.magnifyingglass"; case .shape: return "square.on.circle"
         case .objectSelect: return "cursorarrow.click.2"; case .magicWand: return "wand.and.stars"
         case .smartBox: return "rectangle.dashed.badge.record"; case .smartBrush: return "paintbrush.pointed"
+        case .smartRemove: return "eraser"
         }
     }
     public var shortcut: String {
@@ -31,6 +33,7 @@ public enum MacPaintTool: String, CaseIterable {
         case .brush: return "B"; case .fill: return "G"; case .text: return "T"; case .eraser: return "E"
         case .eyedropper: return "I"; case .magnifier: return "Z"; case .shape: return "U"
         case .objectSelect: return "O"; case .magicWand: return "W"; case .smartBox: return "Q"; case .smartBrush: return "S"
+        case .smartRemove: return "R"
         }
     }
 }

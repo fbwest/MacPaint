@@ -38,8 +38,23 @@ enum MagicVerification {
             guard let event=NSEvent.mouseEvent(with:.leftMouseDown,location:location,modifierFlags:modifiers,timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else {throw Failure(description:"Event missing")}
             editor.canvas.mouseDown(with:event)
         }
+        func mouse(_ type:NSEvent.EventType,_ point:CGPoint) throws {
+            guard let window=editor.window else {throw Failure(description:"Window missing")}
+            let canvas=editor.canvas
+            let location=canvas.convert(CGPoint(x:canvas.canvasOrigin.x+point.x*canvas.zoom,y:canvas.canvasOrigin.y+point.y*canvas.zoom),to:nil)
+            guard let event=NSEvent.mouseEvent(with:type,location:location,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else {throw Failure(description:"Mouse event missing")}
+            switch type {
+            case .leftMouseDown:canvas.mouseDown(with:event)
+            case .leftMouseDragged:canvas.mouseDragged(with:event)
+            default:canvas.mouseUp(with:event)
+            }
+        }
+        func key(_ characters:String,_ code:UInt16) throws {
+            guard let window=editor.window,let event=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,characters:characters,charactersIgnoringModifiers:characters,isARepeat:false,keyCode:code) else {throw Failure(description:"Key event missing")}
+            editor.canvas.keyDown(with:event)
+        }
         func waitForMagic() async throws {
-            for _ in 0..<200 {
+            for _ in 0..<1200 {
                 if !editor.isBusy {return}
                 try await Task.sleep(nanoseconds:25_000_000)
             }
@@ -63,7 +78,7 @@ enum MagicVerification {
                 editor.window?.setContentSize(CGSize(width:1024,height:640))
                 editor.setTheme(NSAppearance(named:dark ? .darkAqua : .aqua))
                 editor.window?.contentView?.layoutSubtreeIfNeeded()
-                try expect(editor.magicButtons.count==5,"Magic ribbon actions")
+                try expect(editor.magicButtons.count==4,"Magic ribbon actions")
                 guard let group=editor.magicButtons[0].superview?.superview?.superview,let root=editor.window?.contentView else {throw Failure(description:"Magic group missing")}
                 let rect=group.convert(group.bounds,to:root)
                 try expect(rect.minX>=0 && rect.maxX<=root.bounds.width,"Magic group visible at minimum width")
@@ -73,13 +88,58 @@ enum MagicVerification {
                     try expect(button.image != nil || !button.title.isEmpty,"Missing button content")
                 }
                 let menu=editor.magicMenu()
-                try expect(menu.items.filter{!$0.isSeparatorItem}.count==13,"All Magic menu actions")
+                try expect(editor.toolButtons[.smartRemove]?.image != nil,"Smart Remove icon missing")
+                try expect(menu.items.filter{!$0.isSeparatorItem}.count==14,"All Magic menu actions")
                 try expect(menu.title==L("Магия"),"Magic localization")
                 try capture(root,"magic-\(language.rawValue)-\(dark ? "dark" : "light")")
                 try capture(group,"magic-group-\(language.rawValue)-\(dark ? "dark" : "light")")
             }
         }
-        report.append("PASS Magic ribbon: position, visible controls, 13 menu actions, English/Russian, minimum window, light/dark")
+        report.append("PASS Magic ribbon: position, visible Smart Remove control, 14 menu actions, English/Russian, minimum window, light/dark")
+
+        var removalState=MacPaintState(width:120,height:90)
+        for y in 0..<90 {for x in 0..<120 {
+            removalState.layers[0].raster.setPixel(x:x,y:y,Pixel(UInt8(40+x),UInt8(60+y),140))
+        }}
+        for y in 27..<55 {for x in 47..<58 {removalState.layers[0].raster.setPixel(x:x,y:y,Pixel(250,0,240))}}
+        editor.replaceDocument(removalState);editor.setZoom(3);try key("r",15)
+        try expect(editor.tool == .smartRemove,"R did not select Smart Remove")
+        editor.setBrushSize(24)
+        let removalDocument=editor.paintDocument,removalOriginal=removalDocument.state.layers[0].raster.bytes
+        try removalDocument.state.layers[0].raster.encoded(type:"png").write(to:folder.appendingPathComponent("removal-before.png"))
+        try mouse(.leftMouseDown,CGPoint(x:52,y:30));try mouse(.leftMouseDragged,CGPoint(x:52,y:38))
+        try expect(removalDocument.state.layers[0].raster.bytes==removalOriginal && !removalDocument.canUndo,"Removal overlay painted document before release")
+        try capture(editor.canvas,"removal-stroke")
+        // The last segment exists only in mouseUp; it must still be removed.
+        try mouse(.leftMouseUp,CGPoint(x:52,y:52));try await waitForMagic()
+        let removed=removalDocument.state.layers[0].raster
+        for y in [30,40,52] {
+            let p=removed.pixel(x:52,y:y)
+            try expect(p.a==255 && abs(Int(p.r)-92)<8 && abs(Int(p.g)-(60+y))<8 && abs(Int(p.b)-140)<8,"Stroke did not reconstruct gradient at \(y): \(p)")
+        }
+        try expect(removed.pixel(x:90,y:70)==removalState.layers[0].raster.pixel(x:90,y:70),"Removal changed unpainted pixels")
+        try removed.encoded(type:"png").write(to:folder.appendingPathComponent("removal-after.png"))
+        try capture(editor.canvas,"removal-result")
+        editor.undoAction(nil);try expect(removalDocument.state.layers[0].raster.bytes==removalOriginal && !removalDocument.canUndo,"Removal not undone in one step")
+        editor.redoAction(nil);try expect(removalDocument.state.layers[0].raster.bytes==removed.bytes,"Removal redo differs")
+        editor.undoAction(nil)
+        try mouse(.leftMouseDown,CGPoint(x:52,y:30));try key("\u{1B}",53);try mouse(.leftMouseUp,CGPoint(x:52,y:52))
+        try expect(!editor.isBusy && removalDocument.state.layers[0].raster.bytes==removalOriginal && !removalDocument.canUndo,"Esc during stroke modified document")
+        try mouse(.leftMouseDown,CGPoint(x:52,y:30));try mouse(.leftMouseUp,CGPoint(x:52,y:52));try key("\u{1B}",53)
+        try await waitForMagic()
+        try expect(removalDocument.state.layers[0].raster.bytes==removalOriginal && !removalDocument.canUndo,"Esc during removal modified document")
+        // Empty clipped strokes must not create an undo step or discard the selection.
+        let selection=SelectionMask(width:120,height:90,values:(0..<10800).map{$0%120>80 ? 255:0})
+        editor.canvas.applySelectionMask(selection)
+        editor.smartRemove(points:[CGPoint(x:52,y:40)],size:24);try await waitForMagic()
+        try expect(!removalDocument.canUndo && editor.canvas.selectionMask?.values==selection.values,"Clipped no-op changed history or selection")
+        editor.canvas.cancelSelection()
+        editor.smartRemove(points:[CGPoint(x:52,y:30),CGPoint(x:52,y:52)],size:24)
+        removalDocument.perform("test") {$0.layers[0].raster.setPixel(x:0,y:0,Pixel(1,2,3))}
+        try await waitForMagic()
+        try expect(removalDocument.state.layers[0].raster.pixel(x:52,y:40)==Pixel(250,0,240),"Stale removal overwrote a newer edit")
+        removalDocument.undo();try expect(!removalDocument.canUndo,"Stale removal created history")
+        report.append("PASS Smart Remove: R shortcut, real canvas stroke and final segment, temporary overlay, opaque restored gradient, unchanged outside pixels, one undo/redo, Esc during stroke/processing, clipped no-op, preserved selection and stale-result rejection")
 
         let originalMask=SelectionMask(width:16,height:1,values:[UInt8](repeating:200,count:8)+[UInt8](repeating:0,count:8))
         let expandedMask=SelectionMask(width:16,height:1,values:[UInt8](repeating:200,count:8)+[UInt8](repeating:255,count:8))

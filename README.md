@@ -34,10 +34,11 @@ To switch, choose **View → Language** / **Вид → Язык** → **English*
 - Layers with visibility, opacity, ordering, renaming, duplication, merging, and deletion. Thumbnails preserve the canvas proportions; the checkerboard appears only within the canvas to show transparency.
 - Import images as separate layers, drag files onto the canvas, or copy image files in Finder and paste with ⌘V. Finder paste reads the original image with its resolution, transparency, and EXIF orientation. Larger imports and pastes expand the canvas within the document size limits.
 - Cropping, image and canvas resizing, 90°/180° and custom rotation, flipping, skewing, color inversion, and grayscale.
-- A **Magic** ribbon group between Image and Tools, plus a Magic menu. Remove Background and Select Object have labeled buttons; Object to New Layer and Recognize Text have quick buttons. More opens all 13 actions.
+- A **Magic** ribbon group between Image and Tools, plus a Magic menu. Remove Background, Select Object, and Smart Remove have labeled buttons. More opens all 14 actions, including Object to New Layer and Recognize Text.
 - Local Apple Vision subject selection and background removal, a connected-color Magic Wand with tolerance, and soft selection masks that preserve feathered edges. Shift adds to a selection; Option excludes. Press V to move the result, or copy it to a new layer.
 - Smart Box and Smart Brush on macOS 27+ select from a rectangle or a scribble; Select Object supports iterative include/exclude clicks. The system downloads Apple's segmentation model on first use. macOS 14–26 uses foreground-instance selection for object clicks.
 - Preview background removal, blur, a Color 2 background, an imported replacement background, or erasing an object to transparency. Apply to the active layer, or keep the original hidden beneath a new result layer. Erasing does not reconstruct the scene behind an object.
+- **Smart Remove (R)**: paint over an entire unwanted detail and release to reconstruct the background from nearby patches on the active layer. Runs locally on macOS 14+, without a model download. The round brush respects selections; [ / ] changes its size, Esc cancels, and each stroke is one undo step. Best for small details on backgrounds with nearby texture to sample; complex scenes and large missing regions may need several attempts.
 - Recognize text in the active layer or selection, review and edit it, then copy it or add an editable text box to the canvas. Image Playground can create a new image layer when supported and enabled by Apple Intelligence (macOS 15.1+); availability also depends on language and region.
 - Undo/redo, unsaved-change prompts, and recovery after an unexpected shutdown.
 - Open image formats supported by macOS; export PNG, JPEG, TIFF, BMP, GIF, and HEIC. PNG/TIFF preserve transparency; JPEG/BMP/HEIC use a white background. GIF export produces a single frame.
@@ -53,6 +54,7 @@ This is an independent implementation. Cloud Copilot, Cocreator, generative fill
 | B / P / E / G / I / T | Brush / pencil / eraser / fill / color picker / text |
 | M / L / V / U / Z | Selection / lasso / move / shapes / magnifier |
 | O / W / Q / S | Select object / Magic Wand / Smart Box / Smart Brush (last two require macOS 27+) |
+| R | Smart Remove: paint over details to restore the background |
 | X / D | Swap colors / black and white |
 | [ / ] | Brush size |
 | Option + click | Pick a color from the canvas |
@@ -225,10 +227,11 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 - Слои: видимость, непрозрачность, порядок, переименование, дублирование, объединение, удаление. Миниатюры сохраняют пропорции холста; шахматная подложка показывает прозрачность только в его границах.
 - Импорт изображения отдельным слоем, перетаскивание файлов на холст и вставка скопированных в Finder изображений через ⌘V. При вставке из Finder загружается исходное изображение с его разрешением, прозрачностью и ориентацией EXIF. Если импортируемое или вставляемое изображение больше холста, холст расширяется в пределах ограничений документа.
 - Обрезка, изменение размера изображения или холста, повороты на 90°/180° и произвольный угол, отражение, наклон, инверсия и оттенки серого.
-- Группа **«Магия»** между «Изображением» и «Инструментами» и отдельное меню «Магия». У «Удалить фон» и «Выделить объект» есть подписанные кнопки; рядом — быстрые кнопки переноса объекта на слой и распознавания текста. «Ещё…» открывает все 13 действий.
+- Группа **«Магия»** между «Изображением» и «Инструментами» и отдельное меню «Магия». У «Удалить фон», «Выделить объект» и «Умное удаление» есть подписанные кнопки. «Ещё…» открывает все 14 действий, включая перенос объекта на слой и распознавание текста.
 - Локальное выделение объектов и удаление фона через Apple Vision, волшебная палочка по соседним пикселям с допуском цвета и маски выделения с мягкими краями. Shift добавляет участки, Option исключает. V позволяет переместить выделение; объект также можно скопировать на новый слой.
 - Умная рамка и умная кисть на macOS 27+ строят выделение по рамке или мазку, а «Выделить объект» позволяет уточнять его добавлением и исключением точек. При первом запуске система загружает модель Apple. На macOS 14–26 щелчок выбирает объект из найденного переднего плана.
 - Предпросмотр удаления и размытия фона, заливки фона цветом 2, замены фона изображением и стирания объекта до прозрачности. Результат можно применить к активному слою или создать новым слоем, сохранив исходный скрытым. Стирание не восстанавливает изображение под объектом.
+- **Умное удаление (R)**: закрасьте лишнюю деталь целиком и отпустите кнопку — фон восстановится по соседним участкам активного слоя. Работает локально на macOS 14+, без загрузки модели. Круглая кисть учитывает выделение; [ / ] меняет размер, Esc отменяет обработку, каждый мазок отменяется одним ⌘Z. Лучше подходит для небольших деталей на фоне с похожей текстурой рядом; сложные сцены и большие области могут потребовать нескольких попыток.
 - Распознавание текста на активном слое или в выделении: результат можно исправить, скопировать либо добавить редактируемым текстовым блоком на холст. Image Playground создаёт изображения новым слоем при доступной и включённой Apple Intelligence (macOS 15.1+); доступность также зависит от языка и региона.
 - Отмена/повтор, предупреждение о несохранённых изменениях и резервное восстановление после аварийного завершения.
 - Открытие форматов изображений, поддерживаемых macOS; экспорт PNG, JPEG, TIFF, BMP, GIF, HEIC. PNG/TIFF сохраняют прозрачность; JPEG/BMP/HEIC получают белую подложку. GIF экспортируется одним кадром.
@@ -244,6 +247,7 @@ Licensed under the [MIT License](LICENSE). Copyright © 2026 fbwest.
 | B / P / E / G / I / T | Кисть / карандаш / ластик / заливка / пипетка / текст |
 | M / L / V / U / Z | Выделение / лассо / перемещение / фигуры / лупа |
 | O / W / Q / S | Объект / волшебная палочка / умная рамка / умная кисть (последние два — macOS 27+) |
+| R | Умное удаление: закрасить деталь и восстановить фон |
 | X / D | Поменять цвета / чёрный и белый |
 | [ / ] | Размер кисти |
 | Option + щелчок | Взять цвет с холста |

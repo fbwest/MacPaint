@@ -24,6 +24,92 @@ func XCTUnwrap<T>(_ value:T?)throws->T{guard let value else{throw CheckError.mis
 func XCTAssertThrowsError<T>(_ body:@autoclosure()throws->T,file:StaticString=#filePath,line:UInt=#line){do{_ = try body();XCTAssertTrue(false,"Expected rejection",file:file,line:line)}catch{}}
 
 final class MacPaintCoreTests {
+    func testSmartRemovalRestoresBackgroundAndHistory() throws {
+        // A two-dimensional gradient makes a flat-color/blur placeholder fail.
+        var clean=Raster(width:64,height:48)
+        for y in 0..<48 {for x in 0..<64 {clean.setPixel(x:x,y:y,Pixel(UInt8(40+x*2),UInt8(60+y*2),130))}}
+        var marked=clean
+        for y in 17..<29 {for x in 25..<39 {marked.setPixel(x:x,y:y,Pixel(250,0,240))}}
+        let mask=try SelectionMask.removalStroke(width:64,height:48,points:[CGPoint(x:32,y:21),CGPoint(x:32,y:26)],size:22)
+        let restored=try marked.removingDetails(mask:mask)
+        var error=0,count=0
+        for y in 0..<48 {for x in 0..<64 {
+            let i=y*64+x
+            if mask.values[i]==0 {XCTAssertEqual(restored.pixel(x:x,y:y),marked.pixel(x:x,y:y))}
+            if (25..<39).contains(x) && (17..<29).contains(y) {
+                let a=restored.pixel(x:x,y:y),b=clean.pixel(x:x,y:y)
+                error += abs(Int(a.r)-Int(b.r))+abs(Int(a.g)-Int(b.g))+abs(Int(a.b)-Int(b.b));count += 3
+                XCTAssertEqual(a.a,255)
+            }
+        }}
+        XCTAssertLessThanOrEqual(Double(error)/Double(count),5)
+        var state=MacPaintState(width:64,height:48);state.layers[0].raster=marked
+        let document=MacPaintDocument(state:state)
+        document.perform("Умное удаление") {$0.layers[0].raster=restored}
+        document.undo();XCTAssertEqual(document.state.layers[0].raster.bytes,marked.bytes);XCTAssertFalse(document.canUndo)
+        document.redo();XCTAssertEqual(document.state.layers[0].raster.bytes,restored.bytes)
+    }
+    func testSmartRemovalTextureEdgesAlphaAndCancellation() throws {
+        var striped=Raster(width:64,height:48)
+        for y in 0..<48 {for x in 0..<64 {let c:UInt8=x%8<4 ? 65 : 195;striped.setPixel(x:x,y:y,Pixel(c,c,c,160))}}
+        var damaged=striped
+        for y in 20..<27 {for x in 26..<38 {damaged.setPixel(x:x,y:y,Pixel(255,0,0))}}
+        let mask=try SelectionMask.removalStroke(width:64,height:48,points:[CGPoint(x:27,y:23),CGPoint(x:37,y:23)],size:12)
+        let restored=try damaged.removingDetails(mask:mask)
+        var error=0
+        for y in 20..<27 {for x in 26..<38 {
+            let i=(y*64+x)*4
+            error += abs(Int(restored.bytes[i])-Int(striped.bytes[i]))
+            XCTAssertLessThanOrEqual(restored.bytes[i],restored.bytes[i+3])
+            XCTAssertLessThanOrEqual(restored.bytes[i+1],restored.bytes[i+3])
+            XCTAssertLessThanOrEqual(restored.bytes[i+2],restored.bytes[i+3])
+        }}
+        XCTAssertLessThanOrEqual(Double(error)/84,25)
+        let edge=try SelectionMask.removalStroke(width:64,height:48,points:[.zero,CGPoint(x:-10,y:12)],size:18)
+        let uniform=Raster(width:64,height:48,fill:Pixel(30,80,120,128))
+        XCTAssertEqual(try uniform.removingDetails(mask:edge).bytes,uniform.bytes)
+        let empty=SelectionMask(width:64,height:48,values:[UInt8](repeating:0,count:64*48))
+        XCTAssertEqual(try damaged.removingDetails(mask:empty).bytes,damaged.bytes)
+        let full=SelectionMask(width:64,height:48,values:[UInt8](repeating:255,count:64*48))
+        XCTAssertThrowsError(try damaged.removingDetails(mask:full))
+        XCTAssertThrowsError(try Raster(width:64,height:48).removingDetails(mask:mask))
+        var checks=0
+        enum Stop:Error {case cancelled}
+        XCTAssertThrowsError(try damaged.removingDetails(mask:mask,checkCancellation:{checks += 1;if checks>10 {throw Stop.cancelled}}))
+        XCTAssertGreaterThan(checks,10)
+        XCTAssertEqual(damaged.pixel(x:30,y:23),Pixel(255,0,0))
+    }
+    func testRemovalStrokeFootprintAndSelectionClipping() throws {
+        let a=try SelectionMask.removalStroke(width:40,height:30,points:[CGPoint(x:5,y:8),CGPoint(x:35,y:8)],size:6)
+        let b=try SelectionMask.removalStroke(width:40,height:30,points:[5,15,25,35].map{CGPoint(x:$0,y:8)},size:6)
+        XCTAssertEqual(a.values,b.values)
+        XCTAssertEqual(a.values[8*40+20],255);XCTAssertEqual(a.values[22*40+20],0)
+        let clip=SelectionMask(width:40,height:30,values:(0..<1200).map{$0%40<20 ? 128:0})
+        let clipped=try SelectionMask.removalStroke(width:40,height:30,points:[CGPoint(x:5,y:8),CGPoint(x:35,y:8)],size:6,clipping:clip)
+        XCTAssertEqual(clipped.values[8*40+15],128);XCTAssertEqual(clipped.values[8*40+25],0)
+        let dot=try SelectionMask.removalStroke(width:40,height:30,points:[CGPoint(x:10,y:8)],size:6)
+        XCTAssertEqual(dot.values[8*40+10],255);XCTAssertEqual(dot.values[21*40+10],0)
+        XCTAssertThrowsError(try SelectionMask.removalStroke(width:40,height:30,points:[.zero],size:.nan))
+    }
+    func testRemovalLargeCroppedCoordinates() throws {
+        var image=Raster(width:1100,height:300)
+        for y in 0..<300 {for x in 0..<1100 {image.setPixel(x:x,y:y,Pixel(UInt8(30+x/8),UInt8(40+y/2),110))}}
+        let clean=image
+        for y in 108..<115 {for x in 300..<850 {image.setPixel(x:x,y:y,Pixel(250,0,240))}}
+        let mask=try SelectionMask.removalStroke(width:1100,height:300,points:[CGPoint(x:299,y:111),CGPoint(x:851,y:111)],size:16)
+        let result=try image.removingDetails(mask:mask)
+        for x in [310,500,700,840] {
+            let actual=result.pixel(x:x,y:111),expected=clean.pixel(x:x,y:111)
+            XCTAssertLessThanOrEqual(abs(Int(actual.r)-Int(expected.r)),8)
+            XCTAssertLessThanOrEqual(abs(Int(actual.g)-Int(expected.g)),8)
+            XCTAssertLessThanOrEqual(abs(Int(actual.b)-Int(expected.b)),8)
+            XCTAssertEqual(actual.a,255)
+        }
+        for y in 0..<300 {for x in 0..<1100 where mask.values[y*1100+x]==0 {
+            let i=(y*1100+x)*4
+            XCTAssertEqual(Array(result.bytes[i..<i+4]),Array(image.bytes[i..<i+4]))
+        }}
+    }
     func testExpandingLayerIsOneUndoableEdit() {
         var state=MacPaintState(width:5,height:3,transparent:true)
         state.layers[0].raster.setPixel(x:4,y:2,Pixel(120,50,180,128))
@@ -245,6 +331,11 @@ final class MacPaintCoreTests {
         for i in 2...8{r.setPixel(x:i,y:2,Pixel(0,0,0));r.setPixel(x:i,y:8,Pixel(0,0,0));r.setPixel(x:2,y:i,Pixel(0,0,0));r.setPixel(x:8,y:i,Pixel(0,0,0))}
         r.floodFill(x:5,y:5,color:Pixel(255,0,0))
         XCTAssertEqual(r.pixel(x:3,y:3),Pixel(255,0,0));XCTAssertEqual(r.pixel(x:1,y:1),.white);XCTAssertEqual(r.pixel(x:2,y:5),Pixel(0,0,0))
+        // Fringe cleanup must not join solid regions that only touch diagonally.
+        var diagonal=Raster(width:5,height:5,fill:Pixel(0,180,0))
+        diagonal.setPixel(x:0,y:0,.white);diagonal.setPixel(x:1,y:1,.white)
+        diagonal.floodFill(x:0,y:0,color:Pixel(255,0,0))
+        XCTAssertEqual(diagonal.pixel(x:1,y:1),.white)
     }
     func testFillToleranceAndTransparentTarget(){
         var r=Raster(width:3,height:1);r.setPixel(x:0,y:0,Pixel(100,100,100));r.setPixel(x:1,y:0,Pixel(112,112,112));r.setPixel(x:2,y:0,Pixel(150,150,150))
@@ -252,6 +343,132 @@ final class MacPaintCoreTests {
         XCTAssertEqual(r.pixel(x:1,y:0),Pixel(255,0,0));XCTAssertEqual(r.pixel(x:2,y:0),Pixel(150,150,150))
         var transparent=Raster(width:400,height:400);transparent.floodFill(x:0,y:0,color:.white)
         XCTAssertEqual(transparent.pixel(x:399,y:399),.white)
+    }
+    func testFillRemovesAntialiasedCircleHaloWithoutCrossingOutline() {
+        let lime=Pixel(182,238,0)
+        var source=Raster(width:256,height:256,fill:Pixel(0,0,0)),settings=DrawingSettings()
+        settings.color=lime.color;settings.size=5
+        source.shape(.ellipse,rect:CGRect(x:20.3,y:20.7,width:210.5,height:210.2),from:.zero,to:.zero,settings:settings)
+        for tolerance in [0,80] {
+            var filled=source
+            filled.floodFill(x:128,y:128,color:lime,tolerance:tolerance)
+            var darkInterior=0,changedExterior=0
+            for y in 0..<256 {for x in 0..<256 {
+                let dx=(Double(x)+0.5-125.55)/105.25,dy=(Double(y)+0.5-125.8)/105.1
+                if dx*dx+dy*dy <= 1,filled.pixel(x:x,y:y) != lime {darkInterior += 1}
+                if dx*dx+dy*dy > 1,filled.pixel(x:x,y:y) != source.pixel(x:x,y:y) {changedExterior += 1}
+            }}
+            XCTAssertEqual(darkInterior,0,"Dark halo at tolerance \(tolerance)")
+            XCTAssertEqual(changedExterior,0,"Fill crossed the outline at tolerance \(tolerance)")
+        }
+    }
+    func testFillPreservesAntialiasedOutlineWhenChangingBackgroundColor() {
+        let lime=Pixel(182,238,0),red=Pixel(240,30,70)
+        var source=Raster(width:48,height:12,fill:Pixel(0,0,0))
+        // The contour covers 25%, 50%, or 75% of each edge pixel.
+        for y in 0..<12 {
+            let coverage=[64,128,192][y%3]
+            source.setPixel(x:20,y:y,Pixel(UInt8(Int(lime.r)*coverage/255),UInt8(Int(lime.g)*coverage/255),0))
+            for x in 21...24 {source.setPixel(x:x,y:y,lime)}
+        }
+        var filled=source
+        filled.floodFill(x:0,y:0,color:red)
+        for y in 0..<12 {
+            let coverage=[64,128,192][y%3],p=filled.pixel(x:20,y:y)
+            let original=source.pixel(x:20,y:y)
+            XCTAssertLessThanOrEqual(abs(Int(p.r)-(Int(original.r)+Int(red.r)*(255-coverage)/255)),2)
+            XCTAssertLessThanOrEqual(abs(Int(p.g)-(Int(original.g)+Int(red.g)*(255-coverage)/255)),2)
+            XCTAssertLessThanOrEqual(abs(Int(p.b)-Int(red.b)*(255-coverage)/255),2)
+            XCTAssertEqual(filled.pixel(x:21,y:y),lime)
+            XCTAssertEqual(filled.pixel(x:25,y:y),Pixel(0,0,0))
+        }
+    }
+    func testFillAntialiasedFringeRespectsAlphaAndSelection() throws {
+        let lime=Pixel(180,240,40),red=Pixel(240,40,80,160)
+        var source=Raster(width:8,height:4)
+        for y in 0..<4 {
+            source.setPixel(x:2,y:y,Pixel(lime.r,lime.g,lime.b,128))
+            for x in 3...5 {source.setPixel(x:x,y:y,lime)}
+        }
+        var values=[UInt8](repeating:255,count:32)
+        values[2]=128;values[10]=0
+        let mask=SelectionMask(width:8,height:4,values:values)
+        var filled=source
+        filled.floodFill(x:0,y:0,color:red,selectionMask:mask)
+        XCTAssertEqual(filled.pixel(x:2,y:1),source.pixel(x:2,y:1))
+        XCTAssertEqual(filled.pixel(x:6,y:2),.clear)
+        // Premultiplied edge = existing contour + new background * uncovered fraction.
+        let i=(2*8+2)*4
+        XCTAssertLessThanOrEqual(abs(Int(filled.bytes[i])-(Int(source.bytes[i])+Int(red.r)*Int(red.a)/255*127/255)),2)
+        XCTAssertLessThanOrEqual(abs(Int(filled.bytes[i+3])-(128+160*127/255)),2)
+        let soft=2*4
+        XCTAssertLessThanOrEqual(abs(Int(filled.bytes[soft+3])-(Int(filled.bytes[i+3])*128+128*127)/255),1)
+        for n in 0..<32 {for channel in 0..<3 {XCTAssertLessThanOrEqual(filled.bytes[n*4+channel],filled.bytes[n*4+3])}}
+        var clipped=source
+        clipped.floodFill(x:0,y:0,color:red,clip:CGRect(x:0,y:0,width:2,height:4))
+        XCTAssertEqual(clipped.pixel(x:2,y:2),source.pixel(x:2,y:2))
+        var pathClipped=source
+        pathClipped.floodFill(x:0,y:0,color:red,mask:CGPath(rect:CGRect(x:0,y:0,width:2,height:4),transform:nil))
+        XCTAssertEqual(pathClipped.pixel(x:2,y:2),source.pixel(x:2,y:2))
+    }
+    func testOnePixelTransparentCircleFillOverImage() {
+        let lime=Pixel(182,238,0),red=Pixel(240,30,70)
+        let rect=CGRect(x:20.3,y:20.7,width:210.5,height:210.2)
+        var source=Raster(width:256,height:256),settings=DrawingSettings()
+        settings.color=lime.color;settings.size=1
+        source.shape(.ellipse,rect:rect,from:.zero,to:.zero,settings:settings)
+        var state=MacPaintState(width:256,height:256)
+        for y in 0..<256 {for x in 0..<256 {
+            state.layers[0].raster.setPixel(x:x,y:y,Pixel(UInt8(15+x/8),UInt8(25+y/8),UInt8(45+(x+y)/8)))
+        }}
+        state.layers.append(MacPaintLayer(name:"Transparent outline",raster:source));state.activeIndex=1
+        for (color,tolerance) in [(lime,0),(lime,80),(red,0)] {
+            let document=MacPaintDocument(state:state)
+            document.perform("Fill") {$0.layers[1].raster.floodFill(x:128,y:128,color:color,tolerance:tolerance)}
+            let filled=document.state.layers[1].raster,composite=document.state.composite()
+            var reference=Raster(width:256,height:256)
+            settings.fillShape=true;settings.secondary=color.color
+            reference.shape(.ellipse,rect:rect,from:.zero,to:.zero,settings:settings)
+            var referenceState=state;referenceState.layers[1].raster=reference
+            let expected=referenceState.composite()
+            var interiorHoles=0,exteriorChanges=0,maxAlphaError=0,maxCompositeError=0,edgeAlphaError=0,edgePixels=0
+            for y in 0..<256 {for x in 0..<256 {
+                let i=(y*256+x)*4
+                let dx=(Double(x)+0.5-125.55)/105.25,dy=(Double(y)+0.5-125.8)/105.1
+                if dx*dx+dy*dy <= 0.98,filled.bytes[i+3] != 255 {interiorHoles += 1}
+                if dx*dx+dy*dy > 1,source.bytes[i+3] == 0,filled.bytes[i+3] != 0 {exteriorChanges += 1}
+                let alphaError=abs(Int(filled.bytes[i+3])-Int(reference.bytes[i+3]))
+                maxAlphaError=max(maxAlphaError,alphaError)
+                if source.bytes[i+3] > 0,source.bytes[i+3] < 255 {edgeAlphaError += alphaError;edgePixels += 1}
+                for channel in 0..<3 {maxCompositeError=max(maxCompositeError,abs(Int(composite.bytes[i+channel])-Int(expected.bytes[i+channel])))}
+            }}
+            XCTAssertEqual(interiorHoles,0,"Thin transparent contour, tolerance \(tolerance)")
+            XCTAssertEqual(exteriorChanges,0,"Fill leaked through a one-pixel contour")
+            // Directly rendering a filled vector shape is the independent reference.
+            // A raster contour has lost subpixel geometry. Higher tolerance can
+            // also replace more of its partial coverage, so bound both peak and mean error.
+            XCTAssertLessThanOrEqual(maxAlphaError,max(24,tolerance))
+            XCTAssertLessThanOrEqual(maxCompositeError,max(24,tolerance))
+            XCTAssertLessThanOrEqual(Double(edgeAlphaError)/Double(edgePixels),8)
+            XCTAssertEqual(document.state.layers[0].raster.bytes,state.layers[0].raster.bytes)
+            document.undo();XCTAssertEqual(document.state.layers[1].raster.bytes,source.bytes)
+            document.redo();XCTAssertEqual(document.state.layers[1].raster.bytes,filled.bytes)
+        }
+    }
+    func testTransparentFillToleranceUsesVisibleCoverage() {
+        let green=Pixel(20,220,40),red=Pixel(240,30,70)
+        var source=Raster(width:12,height:5)
+        for y in 0..<5 {
+            for x in 3...6 {source.setPixel(x:x,y:y,Pixel(green.r,green.g,green.b,64))}
+            for x in 7...9 {source.setPixel(x:x,y:y,green)}
+        }
+        var exact=source,tolerant=source
+        exact.floodFill(x:0,y:2,color:red,tolerance:0)
+        tolerant.floodFill(x:0,y:2,color:red,tolerance:80)
+        XCTAssertEqual(exact.pixel(x:5,y:2),source.pixel(x:5,y:2))
+        XCTAssertEqual(tolerant.pixel(x:5,y:2),red)
+        XCTAssertEqual(tolerant.pixel(x:7,y:2),green)
+        XCTAssertEqual(tolerant.pixel(x:10,y:2),.clear)
     }
     func testClipFillAndClear(){
         var r=Raster(width:8,height:8,fill:.white)
@@ -426,6 +643,10 @@ final class MacPaintCoreTests {
 
 let checks=MacPaintCoreTests()
 let cases:[(String,()throws->Void)]=[
+    ("Smart removal: background gradient, exact outside pixels, opaque result and one-step undo/redo",checks.testSmartRemovalRestoresBackgroundAndHistory),
+    ("Smart removal: texture, canvas edges, premultiplied alpha, empty/full masks and cancellation",checks.testSmartRemovalTextureEdgesAlphaAndCancellation),
+    ("Removal brush: continuous footprint, top-left coordinates, soft selection and single clicks",checks.testRemovalStrokeFootprintAndSelectionClipping),
+    ("Smart removal: cropped document coordinates and full-resolution reconstruction above synthesis limit",checks.testRemovalLargeCroppedCoordinates),
     ("Generated layer: atomic canvas expansion, undo/redo, original layers and layer limit",checks.testExpandingLayerIsOneUndoableEdit),
     ("Soft selection: orientation, feathered alpha, cropped and cleared pixels",checks.testSoftSelectionPreservesOrientationAndAlpha),
     ("Soft selection: paint and connected fill clipping",checks.testSoftSelectionClipsPaintingAndConnectedFill),
@@ -445,6 +666,11 @@ let cases:[(String,()throws->Void)]=[
     ("Arbitrary rotation",checks.testArbitraryRotationKeepsCenterAndMatchesNinety),
     ("Fill boundary",checks.testFillCannotCrossClosedBoundary),
     ("Fill tolerance and large transparent area",checks.testFillToleranceAndTransparentTarget),
+    ("Fill: antialiased circle halo at 0/80 tolerance and unchanged exterior",checks.testFillRemovesAntialiasedCircleHaloWithoutCrossingOutline),
+    ("Fill: preserve contour coverage when changing background color",checks.testFillPreservesAntialiasedOutlineWhenChangingBackgroundColor),
+    ("Fill: antialiased fringe alpha, soft selection and clipping",checks.testFillAntialiasedFringeRespectsAlphaAndSelection),
+    ("Fill: one-pixel transparent circle over an image, 0/80 tolerance, AA, no leaks and undo",checks.testOnePixelTransparentCircleFillOverImage),
+    ("Fill: tolerance compares visible coverage on transparency",checks.testTransparentFillToleranceUsesVisibleCoverage),
     ("Clipped fill and clear",checks.testClipFillAndClear),
     ("Brush and eraser coordinates",checks.testBrushAndEraserAreRasterizedInTopLeftCoordinates),
     ("Hover matches actual paint: 9 brushes, sizes, alpha and canvas edges",checks.testHoverStampMatchesActualPaintForEveryBrush),
